@@ -1,0 +1,16 @@
+{
+  "name": "hackjury",
+  "version": "0.1.0",
+  "description": "Self-hosted hackathon submissions, judging and leaderboard, with fair scoring.",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=22.13" },
+  "bin": { "hackjury": "src/server.js" },
+  "files": ["src", "public"],
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "demo": "node --disable-warning=ExperimentalWarning scripts/demo.js",
+    "test": "node --disable-warning=ExperimentalWarning --test"
+  },
+  "keywords": ["hackathon", "judging", "leaderboard", "self-hosted"]
+}

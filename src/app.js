@@ -1,0 +1,358 @@
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { newToken } from './db.js';
+import { pickLang, LANGS, translator } from './i18n.js';
+import { ballotScore, rank } from './scoring.js';
+import * as view from './views.js';
+
+const SESSION_DAYS = 7;
+const BODY_LIMIT = 64 * 1024;
+const asset = (name, type) => ({ type, body: readFileSync(new URL(`../public/${name}`, import.meta.url)) });
+const ASSETS = {
+  '/style.css': asset('style.css', 'text/css; charset=utf-8'),
+  '/app.js': asset('app.js', 'text/javascript; charset=utf-8'),
+};
+
+class HttpError extends Error {
+  constructor(status) { super(`HTTP ${status}`); this.status = status; }
+}
+/** Bad form input. `key` names the text of the field that is wrong. */
+class InvalidField extends Error {
+  constructor(key) { super(key); this.key = key; }
+}
+
+export function hashPassword(password, salt = randomBytes(16).toString('hex')) {
+  return `${salt}:${scryptSync(password, salt, 32).toString('hex')}`;
+}
+function checkPassword(password, stored) {
+  return timingSafeEqual(Buffer.from(hashPassword(password, stored.split(':')[0])), Buffer.from(stored));
+}
+
+const cleanText = (form, name, label, max, required = true) => {
+  const value = (form.get(name) ?? '').replaceAll('\r\n', '\n').trim();
+  if ((required && !value) || value.length > max) throw new InvalidField(label);
+  return value;
+};
+const cleanUrl = (form, name, label) => {
+  const value = cleanText(form, name, label, 500, false);
+  // Only web links: a javascript: link here would run in a judge's browser.
+  if (value && (!URL.canParse(value) || !['http:', 'https:'].includes(new URL(value).protocol))) throw new InvalidField(label);
+  return value;
+};
+const cleanNumber = (form, name, label, min, max, whole = false) => {
+  const raw = form.get(name)?.trim();
+  const value = raw ? Number(raw) : NaN;
+  if (!(value >= min && value <= max) || (whole && !Number.isInteger(value))) throw new InvalidField(label);
+  return value;
+};
+const cleanProject = (form) => [
+  cleanText(form, 'title', 'title', 100), cleanText(form, 'team', 'team', 100),
+  cleanText(form, 'members', 'members', 300, false), cleanText(form, 'description', 'what', 3000),
+  cleanUrl(form, 'repo_url', 'repo'), cleanUrl(form, 'demo_url', 'demo'),
+];
+
+/** Quote for CSV, and stop spreadsheets from running text as a formula. */
+export function csvCell(value) {
+  if (typeof value === 'number') return String(value);
+  const text = String(value ?? '');
+  return `"${(/^[=+\-@\t\r]/.test(text) ? `'${text}` : text).replaceAll('"', '""')}"`;
+}
+
+function slugify(name) {
+  const base = name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'event';
+  return `${base}-${randomBytes(3).toString('hex')}`;
+}
+
+/**
+ * @param {{db: ReturnType<import('./db.js').openDb>, passwordHash: string, baseUrl?: string}} options
+ */
+export function createApp({ db, passwordHash, baseUrl = '' }) {
+  baseUrl = baseUrl.replace(/\/+$/, '');
+  let failedLogins = [];
+
+  const eventById = (id) => db.get('SELECT * FROM events WHERE id = ?', id) ?? fail(404);
+  const eventBySlug = (slug) => db.get('SELECT * FROM events WHERE slug = ?', slug) ?? fail(404);
+  const criteriaOf = (event) => db.all('SELECT * FROM criteria WHERE event_id = ? ORDER BY id', event.id);
+  const ballotsOf = (event) => db.all(
+    `SELECT b.*, j.name AS judge FROM ballots b JOIN judges j ON j.id = b.judge_id WHERE j.event_id = ? ORDER BY j.id`, event.id,
+  ).map((b) => ({ ...b, judgeId: b.judge_id, projectId: b.project_id, values: JSON.parse(b.scores) }));
+  const judgeByToken = (token) => db.get('SELECT * FROM judges WHERE token = ? AND disabled = 0', token) ?? fail(404);
+
+  function results(event) {
+    const criteria = criteriaOf(event);
+    const ballots = ballotsOf(event);
+    const projects = db.all('SELECT * FROM projects WHERE event_id = ? ORDER BY id', event.id);
+    return { criteria, ballots, rows: rank({ projects, criteria, ballots, adjust: Boolean(event.adjust) }) };
+  }
+
+  function showAdminEvent(c, event, error) {
+    const { criteria, ballots, rows } = results(event);
+    const judges = db.all('SELECT j.*, (SELECT count(*) FROM ballots WHERE judge_id = j.id) AS count FROM judges j WHERE event_id = ? ORDER BY id', event.id);
+    return c.show(event.name, view.adminEvent({
+      t: c.t, event, criteria, judges, rows, error,
+      ballots: ballots.map((b) => ({ ...b, score: ballotScore(criteria, b.values) })),
+      locked: ballots.length > 0, saved: c.saved, baseUrl: baseUrl || c.origin,
+    }), error ? 400 : 200);
+  }
+
+  /** Run an organizer change, then return to the event page. */
+  const change = (fn) => (c, id, childId) => {
+    const event = eventById(id);
+    try {
+      fn(c, event, childId);
+    } catch (error) {
+      if (error instanceof InvalidField) return showAdminEvent(c, event, c.problem(error));
+      throw error;
+    }
+    return c.redirect(`/admin/e/${id}?saved=1`);
+  };
+  const assertUnlocked = (event) => { if (ballotsOf(event).length) fail(409); };
+
+  // [method, path pattern, handler, organizer only]
+  const routes = [
+    ['GET', '/', (c) => c.show(c.t('events'), view.home({ t: c.t, events: db.all('SELECT * FROM events ORDER BY id DESC') }))],
+    ['GET', '/healthz', (c) => c.send(200, 'text/plain', 'ok')],
+    ['GET', '/lang/:', (c, lang) => {
+      if (!Object.hasOwn(LANGS, lang)) fail(404);
+      c.cookie('lang', lang, 365);
+      // Resolve against a dummy host and keep only the path, so this can never leave the site.
+      const wanted = c.query.get('to') ?? '/';
+      const to = URL.canParse(wanted, 'http://local') ? new URL(wanted, 'http://local') : null;
+      return c.redirect(to?.host === 'local' ? to.pathname.replace(/^\/+/, '/') : '/');
+    }],
+    ['GET', '/login', (c) => (c.admin ? c.redirect('/admin') : c.show(c.t('login'), view.login({ t: c.t })))],
+    ['POST', '/login', (c) => {
+      const now = Date.now();
+      failedLogins = failedLogins.filter((at) => at > now - 60_000);
+      if (failedLogins.length >= 10) return c.show(c.t('login'), view.login({ t: c.t, error: c.t('tooMany') }), 429);
+      if (!checkPassword(c.form.get('password') ?? '', passwordHash)) {
+        failedLogins.push(now);
+        return c.show(c.t('login'), view.login({ t: c.t, error: c.t('wrongPassword') }), 401);
+      }
+      const token = newToken();
+      db.run('DELETE FROM sessions WHERE expires < ?', now);
+      db.run('INSERT INTO sessions VALUES (?, ?)', token, now + SESSION_DAYS * 86_400_000);
+      c.cookie('session', token, SESSION_DAYS);
+      return c.redirect('/admin');
+    }],
+    ['POST', '/logout', (c) => {
+      db.run('DELETE FROM sessions WHERE token = ?', c.cookies.session ?? '');
+      c.cookie('session', '', 0);
+      return c.redirect('/');
+    }],
+
+    // Public pages
+    ['GET', '/e/:', (c, slug) => {
+      const event = eventBySlug(slug);
+      return c.show(event.name, view.publicEvent({ t: c.t, event, rows: event.published ? results(event).rows : [] }));
+    }],
+    ['GET', '/e/:/submit', (c, slug) => c.show(c.t('submit'), view.projectForm({ t: c.t, event: eventBySlug(slug) }))],
+    ['POST', '/e/:/submit', (c, slug) => {
+      const event = eventBySlug(slug);
+      if (!event.submissions_open) fail(403);
+      return c.tryForm(() => {
+        const token = newToken();
+        db.run('INSERT INTO projects (title, team, members, description, repo_url, demo_url, event_id, token) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', ...cleanProject(c.form), event.id, token);
+        return c.redirect(`/p/${token}?saved=1`);
+      }, (error) => c.show(c.t('submit'), view.projectForm({ t: c.t, event, project: Object.fromEntries(c.form), error }), 400));
+    }],
+    ['GET', '/p/:', (c, token) => {
+      const project = db.get('SELECT * FROM projects WHERE token = ?', token) ?? fail(404);
+      return c.show(project.title, view.projectForm({ t: c.t, event: eventById(project.event_id), project, editing: true, saved: c.saved }));
+    }],
+    ['POST', '/p/:', (c, token) => {
+      const project = db.get('SELECT * FROM projects WHERE token = ?', token) ?? fail(404);
+      const event = eventById(project.event_id);
+      if (!event.submissions_open) fail(403);
+      return c.tryForm(() => {
+        db.run('UPDATE projects SET title = ?, team = ?, members = ?, description = ?, repo_url = ?, demo_url = ? WHERE id = ?', ...cleanProject(c.form), project.id);
+        return c.redirect(`/p/${token}?saved=1`);
+      }, (error) => c.show(project.title, view.projectForm({ t: c.t, event, project: Object.fromEntries(c.form), editing: true, error }), 400));
+    }],
+
+    // Judges
+    ['GET', '/j/:', (c, token) => {
+      const judge = judgeByToken(token);
+      const event = eventById(judge.event_id);
+      // Each judge starts at a different project, so the last ones are not always judged by tired people.
+      const list = db.all('SELECT p.*, EXISTS (SELECT 1 FROM ballots WHERE project_id = p.id AND judge_id = ?) AS scored FROM projects p WHERE event_id = ? ORDER BY id', judge.id, event.id);
+      const start = list.length ? (judge.id * 7) % list.length : 0;
+      return c.show(event.name, view.judgeHome({ t: c.t, event, judge, projects: [...list.slice(start), ...list.slice(0, start)] }));
+    }],
+    ['GET', '/j/:/:', (c, token, projectId) => {
+      const { judge, event, project } = judging(token, projectId);
+      const ballot = db.get('SELECT * FROM ballots WHERE judge_id = ? AND project_id = ?', judge.id, project.id);
+      return c.show(project.title, view.judgeProject({ t: c.t, event, judge, project, criteria: criteriaOf(event), values: ballot ? JSON.parse(ballot.scores) : {}, notes: ballot?.notes }));
+    }],
+    ['POST', '/j/:/:', (c, token, projectId) => {
+      const { judge, event, project } = judging(token, projectId);
+      if (!event.judging_open) fail(403);
+      const criteria = criteriaOf(event);
+      return c.tryForm(() => {
+        const values = Object.fromEntries(criteria.map((k) => [k.id, cleanNumber(c.form, `c${k.id}`, 'score', 0, k.max, true)]));
+        db.run('INSERT INTO ballots VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET scores = excluded.scores, notes = excluded.notes', judge.id, project.id, JSON.stringify(values), cleanText(c.form, 'notes', 'notes', 2000, false));
+        return c.redirect(`/j/${token}`);
+      }, (error) => {
+        const values = Object.fromEntries(criteria.filter((k) => c.form.get(`c${k.id}`)).map((k) => [k.id, Number(c.form.get(`c${k.id}`))]));
+        return c.show(project.title, view.judgeProject({ t: c.t, event, judge, project, criteria, values, notes: c.form.get('notes'), error }), 400);
+      });
+    }],
+
+    // Organizer
+    ['GET', '/admin', (c) => showAdminHome(c), true],
+    ['POST', '/admin/events', (c) => c.tryForm(() => {
+      const name = cleanText(c.form, 'name', 'eventName', 100);
+      const description = cleanText(c.form, 'description', 'description', 2000, false);
+      const id = db.transaction(() => {
+        const { lastInsertRowid } = db.run('INSERT INTO events (slug, name, description) VALUES (?, ?, ?)', slugify(name), name, description);
+        for (const key of ['c1', 'c2', 'c3', 'c4']) db.run('INSERT INTO criteria (event_id, name, max, weight) VALUES (?, ?, 10, 1)', lastInsertRowid, c.t(key));
+        return lastInsertRowid;
+      });
+      return c.redirect(`/admin/e/${id}`);
+    }, (error) => showAdminHome(c, error)), true],
+    ['GET', '/admin/e/:', (c, id) => showAdminEvent(c, eventById(id)), true],
+    ['GET', '/admin/e/:/scores.csv', (c, id) => {
+      const event = eventById(id);
+      const { criteria, ballots, rows } = results(event);
+      const judges = [...new Map(ballots.map((b) => [b.judge_id, b.judge]))];
+      const lines = [['Rank', 'Project', 'Team', 'Members', 'Score', 'Average', 'Judges', ...judges.map(([, name]) => name)]];
+      for (const r of rows) {
+        lines.push([r.rank, r.project.title, r.project.team, r.project.members, r.score, r.raw, r.judges, ...judges.map(([judgeId]) => {
+          const b = ballots.find((x) => x.judge_id === judgeId && x.project_id === r.project.id);
+          return b ? Math.round(ballotScore(criteria, b.values) * 100) / 100 : '';
+        })]);
+      }
+      c.headers['content-disposition'] = `attachment; filename="${event.slug}.csv"`;
+      // The BOM makes Excel read Arabic and accents correctly.
+      return c.send(200, 'text/csv; charset=utf-8', `\ufeff${lines.map((l) => l.map(csvCell).join(',')).join('\r\n')}\r\n`);
+    }, true],
+    ['POST', '/admin/e/:/settings', change((c, event) => {
+      const flags = ['submissions_open', 'judging_open', 'published', 'adjust'].map((k) => (c.form.get(k) === '1' ? 1 : 0));
+      db.run('UPDATE events SET name = ?, description = ?, submissions_open = ?, judging_open = ?, published = ?, adjust = ? WHERE id = ?',
+        cleanText(c.form, 'name', 'eventName', 100), cleanText(c.form, 'description', 'description', 2000, false), ...flags, event.id);
+    }), true],
+    ['POST', '/admin/e/:/criteria', change((c, event) => {
+      assertUnlocked(event);
+      db.run('INSERT INTO criteria (event_id, name, max, weight) VALUES (?, ?, ?, ?)', event.id, cleanText(c.form, 'name', 'criterion', 100),
+        cleanNumber(c.form, 'max', 'maxPoints', 1, 1000, true), cleanNumber(c.form, 'weight', 'weight', 0.1, 100));
+    }), true],
+    ['POST', '/admin/e/:/criteria/:/delete', change((c, event, id) => {
+      assertUnlocked(event);
+      if (criteriaOf(event).length < 2) fail(409);
+      db.run('DELETE FROM criteria WHERE id = ? AND event_id = ?', id, event.id);
+    }), true],
+    ['POST', '/admin/e/:/judges', change((c, event) => {
+      db.run('INSERT INTO judges (event_id, token, name) VALUES (?, ?, ?)', event.id, newToken(), cleanText(c.form, 'name', 'judgeName', 100));
+    }), true],
+    ['POST', '/admin/e/:/judges/:/toggle', change((c, event, id) => {
+      db.run('UPDATE judges SET disabled = 1 - disabled WHERE id = ? AND event_id = ?', id, event.id);
+    }), true],
+    ['POST', '/admin/e/:/judges/:/delete', change((c, event, id) => {
+      db.run('DELETE FROM judges WHERE id = ? AND event_id = ?', id, event.id);
+    }), true],
+    ['POST', '/admin/e/:/projects/:/delete', change((c, event, id) => {
+      db.run('DELETE FROM projects WHERE id = ? AND event_id = ?', id, event.id);
+    }), true],
+    ['POST', '/admin/e/:/delete', (c, id) => {
+      const event = eventById(id);
+      if (c.form.get('confirm')?.trim() !== event.name) return showAdminEvent(c, event, c.t('nameMismatch'));
+      db.run('DELETE FROM events WHERE id = ?', event.id);
+      return c.redirect('/admin');
+    }, true],
+  ].map(([method, path, handler, admin]) => ({ method, admin, handler, pattern: new RegExp(`^${path.replaceAll('.', '\\.').replaceAll(':', '([^/]+)')}$`) }));
+
+  function showAdminHome(c, error) {
+    const events = db.all(`SELECT e.*, (SELECT count(*) FROM projects WHERE event_id = e.id) AS projects,
+      (SELECT count(*) FROM judges WHERE event_id = e.id) AS judges FROM events e ORDER BY id DESC`);
+    return c.show(c.t('events'), view.adminHome({ t: c.t, events, error }), error ? 400 : 200);
+  }
+  function judging(token, projectId) {
+    const judge = judgeByToken(token);
+    const project = db.get('SELECT * FROM projects WHERE id = ? AND event_id = ?', projectId, judge.event_id) ?? fail(404);
+    return { judge, project, event: eventById(judge.event_id) };
+  }
+
+  async function handle(req, res) {
+    const url = new URL(req.url, 'http://local');
+    const cookies = Object.fromEntries((req.headers.cookie ?? '').split(';').map((p) => p.trim().split('=')));
+    const lang = pickLang(cookies.lang, req.headers['accept-language']);
+    const t = translator(lang);
+    const origin = `http://${req.headers.host}`;
+    const secure = baseUrl.startsWith('https://') ? '; Secure' : '';
+    const c = {
+      t, cookies, origin, query: url.searchParams, saved: url.searchParams.has('saved'),
+      admin: Boolean(cookies.session && db.get('SELECT 1 FROM sessions WHERE token = ? AND expires > ?', cookies.session, Date.now())),
+      setCookies: [],
+      headers: {
+        'content-security-policy': "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+        // Private links are in the URL. Do not leak them to the sites judges open.
+        'referrer-policy': 'same-origin',
+        'x-content-type-options': 'nosniff',
+        'cache-control': 'no-store',
+      },
+      cookie: (name, value, days) => c.setCookies.push(`${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${days * 86_400}${secure}`),
+      send(status, type, body) {
+        res.writeHead(status, { ...c.headers, 'content-type': type, ...(c.setCookies.length && { 'set-cookie': c.setCookies }) });
+        res.end(body);
+      },
+      show: (title, body, status = 200) => c.send(status, 'text/html; charset=utf-8', String(view.page({ t, lang, title, body, admin: c.admin, path: url.pathname }))),
+      redirect(location) { c.headers.location = location; c.send(303, 'text/plain', ''); },
+      problem: (error) => `${t('invalid')} ${t(error.key)}`,
+      tryForm(action, onError) {
+        try { return action(); } catch (error) {
+          if (error instanceof InvalidField) return onError(c.problem(error));
+          throw error;
+        }
+      },
+    };
+
+    try {
+      const method = req.method === 'HEAD' ? 'GET' : req.method;
+      if (method === 'GET' && Object.hasOwn(ASSETS, url.pathname)) {
+        c.headers['cache-control'] = 'public, max-age=300';
+        return c.send(200, ASSETS[url.pathname].type, ASSETS[url.pathname].body);
+      }
+      if (method === 'POST') {
+        // Another website must not be able to post forms on someone's behalf.
+        const from = req.headers.origin;
+        if (from && (!URL.canParse(from) || new URL(from).host !== (baseUrl ? new URL(baseUrl).host : req.headers.host))) fail(403);
+        c.form = new URLSearchParams(await readBody(req));
+      }
+      for (const route of routes) {
+        const match = route.method === method && route.pattern.exec(url.pathname);
+        if (!match) continue;
+        if (route.admin && !c.admin) return c.redirect('/login');
+        return route.handler(c, ...match.slice(1));
+      }
+      fail(404);
+    } catch (error) {
+      const status = error instanceof HttpError ? error.status : 500;
+      if (status === 500) console.error(error);
+      const text = t(status === 404 ? 'notFound' : 'error');
+      return c.show(text, view.message(text), status);
+    }
+  }
+
+  return createServer((req, res) => {
+    handle(req, res).catch((error) => {
+      console.error(error);
+      if (!res.headersSent) res.writeHead(400);
+      res.end();
+    });
+  });
+}
+
+function fail(status) { throw new HttpError(status); }
+
+async function readBody(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > BODY_LIMIT) fail(413);
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}

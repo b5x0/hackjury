@@ -1,0 +1,100 @@
+// Each entry is [English, French, Arabic]. To add a language, add a column
+// and list it in LANGS.
+export const LANGS = { en: 'English', fr: 'Français', ar: 'العربية' };
+
+const TEXT = {
+  tagline: ['Fair judging for hackathons', 'Un jury équitable pour vos hackathons', 'تحكيم عادل للهاكاثونات'],
+  events: ['Events', 'Événements', 'الفعاليات'],
+  noEvents: ['No events yet.', 'Aucun événement pour le moment.', 'لا توجد فعاليات بعد.'],
+  organizer: ['Organizer', 'Organisateur', 'المنظّم'],
+  password: ['Password', 'Mot de passe', 'كلمة السر'],
+  login: ['Sign in', 'Se connecter', 'تسجيل الدخول'],
+  logout: ['Sign out', 'Se déconnecter', 'تسجيل الخروج'],
+  wrongPassword: ['Wrong password.', 'Mot de passe incorrect.', 'كلمة السر غير صحيحة.'],
+  tooMany: ['Too many attempts. Wait a minute and try again.', 'Trop de tentatives. Réessayez dans une minute.', 'محاولات كثيرة. انتظر دقيقة ثم أعد المحاولة.'],
+  newEvent: ['New event', 'Nouvel événement', 'فعالية جديدة'],
+  eventName: ['Event name', "Nom de l'événement", 'اسم الفعالية'],
+  description: ['Description', 'Description', 'الوصف'],
+  create: ['Create event', "Créer l'événement", 'إنشاء الفعالية'],
+  save: ['Save', 'Enregistrer', 'حفظ'],
+  saved: ['Saved.', 'Enregistré.', 'تم الحفظ.'],
+  add: ['Add', 'Ajouter', 'إضافة'],
+  remove: ['Remove', 'Supprimer', 'حذف'],
+  settings: ['Settings', 'Paramètres', 'الإعدادات'],
+  submissionsOpen: ['Teams can submit and edit projects', 'Les équipes peuvent soumettre et modifier', 'يمكن للفرق إرسال المشاريع وتعديلها'],
+  judgingOpen: ['Judges can score', 'Le jury peut noter', 'يمكن للحكّام التقييم'],
+  published: ['Leaderboard is public', 'Le classement est public', 'الترتيب متاح للجميع'],
+  adjust: ['Correct for strict and generous judges', 'Corriger les jurés sévères ou généreux', 'تصحيح أثر الحكّام المتشدّدين أو المتساهلين'],
+  adjustHelp: ['Compares judges on the projects they both scored. Useful when each judge sees only some projects.', "Compare les jurés sur les projets qu'ils ont notés en commun. Utile quand chacun ne voit qu'une partie des projets.", 'يقارن الحكّام في المشاريع التي قيّموها معًا. مفيد عندما يرى كل حكم بعض المشاريع فقط.'],
+  criteria: ['Criteria', 'Critères', 'معايير التقييم'],
+  criterion: ['Criterion', 'Critère', 'المعيار'],
+  maxPoints: ['Max points', 'Points max', 'أقصى نقاط'],
+  weight: ['Weight', 'Poids', 'الوزن'],
+  weightHelp: ['Only the weight decides how much a criterion counts. Max points is just the scale judges use.', "Seul le poids décide de l'importance d'un critère. Les points max ne sont que l'échelle de notation.", 'الوزن وحده يحدّد أهمية المعيار. أقصى نقاط هو فقط السلّم الذي يستعمله الحكّام.'],
+  criteriaLocked: ['Criteria are locked because scoring has started.', 'Les critères sont verrouillés car la notation a commencé.', 'المعايير مقفلة لأن التقييم بدأ.'],
+  judges: ['Judges', 'Jury', 'الحكّام'],
+  judgeName: ['Judge name', 'Nom du juré', 'اسم الحكم'],
+  judgeHelp: ['Send each judge their own link. No account needed. Anyone with the link can score as that judge.', "Envoyez à chaque juré son propre lien. Aucun compte requis. Toute personne ayant le lien peut noter à sa place.", 'أرسل لكل حكم رابطه الخاص. لا حاجة إلى حساب. من يملك الرابط يستطيع التقييم باسمه.'],
+  copy: ['Copy link', 'Copier le lien', 'نسخ الرابط'],
+  copied: ['Copied', 'Copié', 'تم النسخ'],
+  disable: ['Disable', 'Désactiver', 'تعطيل'],
+  enable: ['Enable', 'Activer', 'تفعيل'],
+  removeJudge: ['Remove this judge and all their scores?', 'Supprimer ce juré et toutes ses notes ?', 'حذف هذا الحكم وكل تقييماته؟'],
+  projects: ['Projects', 'Projets', 'المشاريع'],
+  noProjects: ['No projects yet.', 'Aucun projet pour le moment.', 'لا توجد مشاريع بعد.'],
+  removeProject: ['Remove this project and its scores?', 'Supprimer ce projet et ses notes ?', 'حذف هذا المشروع وتقييماته؟'],
+  leaderboard: ['Leaderboard', 'Classement', 'الترتيب'],
+  notPublished: ['The results are not public yet.', 'Les résultats ne sont pas encore publics.', 'النتائج ليست متاحة بعد.'],
+  score: ['Score', 'Note', 'النتيجة'],
+  average: ['Average', 'Moyenne', 'المعدّل'],
+  exportCsv: ['Download CSV', 'Télécharger le CSV', 'تنزيل CSV'],
+  publicPage: ['Public page', 'Page publique', 'الصفحة العامة'],
+  submit: ['Submit a project', 'Soumettre un projet', 'إرسال مشروع'],
+  submissionsClosed: ['Submissions are closed.', 'Les soumissions sont closes.', 'انتهى إرسال المشاريع.'],
+  title: ['Project name', 'Nom du projet', 'اسم المشروع'],
+  team: ['Team name', "Nom de l'équipe", 'اسم الفريق'],
+  members: ['Members', 'Membres', 'الأعضاء'],
+  what: ['What does it do?', 'Que fait le projet ?', 'ماذا يفعل المشروع؟'],
+  repo: ['Code link', 'Lien du code', 'رابط الكود'],
+  demo: ['Demo link', 'Lien de la démo', 'رابط العرض'],
+  optional: ['optional', 'facultatif', 'اختياري'],
+  editProject: ['Your project', 'Votre projet', 'مشروعكم'],
+  keepLink: ['Keep this page’s link. It is the only way to edit your project.', "Gardez le lien de cette page. C'est le seul moyen de modifier votre projet.", 'احتفظوا برابط هذه الصفحة، فهو الطريقة الوحيدة لتعديل مشروعكم.'],
+  hello: ['Hello', 'Bonjour', 'مرحبًا'],
+  progress: ['scored', 'notés', 'تم تقييمها'],
+  scored: ['Scored', 'Noté', 'تم التقييم'],
+  toScore: ['To score', 'À noter', 'في الانتظار'],
+  skipHelp: ['You can skip a project if you have a conflict of interest.', "Vous pouvez ignorer un projet en cas de conflit d'intérêts.", 'يمكنك تجاوز مشروع عند وجود تضارب مصالح.'],
+  judgingClosed: ['Judging is closed.', 'La notation est close.', 'انتهى التقييم.'],
+  notes: ['Notes for the organizers', 'Notes pour les organisateurs', 'ملاحظات للمنظّمين'],
+  saveScore: ['Save score', 'Enregistrer la note', 'حفظ التقييم'],
+  back: ['Back', 'Retour', 'رجوع'],
+  deleteEvent: ['Delete event', "Supprimer l'événement", 'حذف الفعالية'],
+  deleteHelp: ['Deletes all projects, judges and scores for good. Type the event name to confirm.', "Supprime définitivement les projets, le jury et les notes. Saisissez le nom de l'événement pour confirmer.", 'يحذف نهائيًا كل المشاريع والحكّام والتقييمات. اكتب اسم الفعالية للتأكيد.'],
+  notFound: ['Page not found, or this link is no longer active.', "Page introuvable, ou ce lien n'est plus actif.", 'الصفحة غير موجودة أو أن الرابط لم يعد صالحًا.'],
+  invalid: ['Please check this field:', 'Veuillez vérifier ce champ :', 'يرجى التحقق من هذا الحقل:'],
+  nameMismatch: ['The name does not match.', 'Le nom ne correspond pas.', 'الاسم غير مطابق.'],
+  error: ['Something went wrong.', 'Une erreur est survenue.', 'حدث خطأ ما.'],
+  c1: ['Innovation', 'Innovation', 'الابتكار'],
+  c2: ['Technical work', 'Réalisation technique', 'العمل التقني'],
+  c3: ['Design', 'Design', 'التصميم'],
+  c4: ['Pitch', 'Pitch', 'العرض'],
+};
+
+const codes = Object.keys(LANGS);
+
+export function translator(lang) {
+  const column = codes.indexOf(lang);
+  return (key) => {
+    if (!TEXT[key]) throw new Error(`Missing text: ${key}`);
+    return TEXT[key][column];
+  };
+}
+
+/** Saved choice first, then the browser's languages, then English. */
+export function pickLang(saved, header = '') {
+  const wanted = [saved, ...header.split(',').map((p) => p.trim().slice(0, 2).toLowerCase())];
+  return wanted.find((l) => codes.includes(l)) ?? 'en';
+}
+
+export const allText = TEXT;

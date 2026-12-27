@@ -1,0 +1,164 @@
+import { html } from './html.js';
+import { LANGS } from './i18n.js';
+
+export function page({ t, lang, title, body, admin, path }) {
+  return html`<!doctype html>
+<html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title} · HackJury</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">HackJury</a>
+  <nav>
+    ${Object.entries(LANGS).map(([code, name]) => html`<a href="/lang/${code}?to=${encodeURIComponent(path)}" lang="${code}" ${code === lang ? html`aria-current="true"` : ''}>${name}</a>`)}
+    ${admin
+      ? html`<a href="/admin">${t('organizer')}</a><form method="post" action="/logout"><button class="link">${t('logout')}</button></form>`
+      : html`<a href="/login">${t('organizer')}</a>`}
+  </nav>
+</header>
+<main>${body}</main>
+</body>
+</html>`;
+}
+
+const field = (label, input, hint) => html`<label class="field"><span>${label}${hint ? html` <small>(${hint})</small>` : ''}</span>${input}</label>`;
+const notice = (text, kind = 'ok') => (text ? html`<p class="notice ${kind}" role="status">${text}</p>` : '');
+const button = (action, label, { confirm, kind = 'quiet' } = {}) =>
+  html`<form method="post" action="${action}" ${confirm ? html`data-confirm="${confirm}"` : ''}><button class="${kind}">${label}</button></form>`;
+
+export const message = (text) => html`<div class="narrow"><h1>${text}</h1></div>`;
+
+export const home = ({ t, events }) => html`
+<section class="hero"><h1>${t('tagline')}</h1></section>
+<h2>${t('events')}</h2>
+${events.length ? html`<ul class="cards">${events.map((e) => html`<li><a href="/e/${e.slug}"><strong dir="auto">${e.name}</strong><span dir="auto">${e.description}</span></a></li>`)}</ul>` : html`<p class="muted">${t('noEvents')}</p>`}`;
+
+export const login = ({ t, error }) => html`<div class="narrow">
+<h1>${t('organizer')}</h1>
+${notice(error, 'bad')}
+<form method="post" class="stack">
+  ${field(t('password'), html`<input type="password" name="password" required autofocus autocomplete="current-password">`)}
+  <button>${t('login')}</button>
+</form></div>`;
+
+export const adminHome = ({ t, events, error }) => html`
+<h1>${t('events')}</h1>
+${notice(error, 'bad')}
+${events.length ? html`<ul class="cards">${events.map((e) => html`<li><a href="/admin/e/${e.id}"><strong dir="auto">${e.name}</strong><span>${t('projects')}: ${e.projects} · ${t('judges')}: ${e.judges}</span></a></li>`)}</ul>` : html`<p class="muted">${t('noEvents')}</p>`}
+<section class="panel"><h2>${t('newEvent')}</h2>
+<form method="post" action="/admin/events" class="stack">
+  ${field(t('eventName'), html`<input name="name" required maxlength="100" dir="auto">`)}
+  ${field(t('description'), html`<textarea name="description" rows="3" maxlength="2000" dir="auto"></textarea>`, t('optional'))}
+  <button>${t('create')}</button>
+</form></section>`;
+
+const links = (t, p) => html`<span class="links">
+${p.repo_url ? html`<a href="${p.repo_url}" target="_blank" rel="noopener noreferrer">${t('repo')}</a>` : ''}
+${p.demo_url ? html`<a href="${p.demo_url}" target="_blank" rel="noopener noreferrer">${t('demo')}</a>` : ''}</span>`;
+
+const board = ({ t, rows, adjusted, detail }) => rows.length ? html`<ol class="board">${rows.map((r) => html`
+<li class="${r.rank && r.rank <= 3 ? `place-${r.rank}` : ''}">
+  <span class="rank">${r.rank ?? '–'}</span>
+  <span class="who"><strong dir="auto">${r.project.title}</strong><span class="muted" dir="auto">${r.project.team}</span>${links(t, r.project)}
+  ${detail ? detail(r) : ''}</span>
+  <span class="points"><b>${r.score === null ? '–' : r.score.toFixed(1)}</b>
+  ${adjusted && detail && r.raw !== null ? html`<small>${t('average')} ${r.raw.toFixed(1)}</small>` : ''}
+  <meter min="0" max="100" value="${r.score ?? 0}" aria-label="${t('score')}"></meter></span>
+</li>`)}</ol>` : html`<p class="muted">${t('noProjects')}</p>`;
+
+export const publicEvent = ({ t, event, rows }) => html`
+<section class="hero"><h1 dir="auto">${event.name}</h1><p class="prose" dir="auto">${event.description}</p>
+${event.submissions_open ? html`<a class="button" href="/e/${event.slug}/submit">${t('submit')}</a>` : html`<p class="muted">${t('submissionsClosed')}</p>`}</section>
+<h2>${t('leaderboard')}</h2>
+<div data-live>${event.published ? board({ t, rows }) : html`<p class="muted">${t('notPublished')}</p>`}</div>`;
+
+export const projectForm = ({ t, event, project = {}, saved, error, editing }) => html`<div class="narrow">
+<p class="muted" dir="auto">${event.name}</p>
+<h1>${editing ? t('editProject') : t('submit')}</h1>
+${notice(error, 'bad')}${saved ? notice(t('saved')) : ''}
+${editing ? html`<p class="keep">${t('keepLink')} <button type="button" class="quiet" data-copy-page data-done="${t('copied')}">${t('copy')}</button></p>` : ''}
+${event.submissions_open ? '' : notice(t('submissionsClosed'), 'bad')}
+<form method="post" class="stack"><fieldset ${event.submissions_open ? '' : html`disabled`}>
+  ${field(t('title'), html`<input name="title" value="${project.title}" required maxlength="100" dir="auto">`)}
+  ${field(t('team'), html`<input name="team" value="${project.team}" required maxlength="100" dir="auto">`)}
+  ${field(t('members'), html`<input name="members" value="${project.members}" maxlength="300" dir="auto">`, t('optional'))}
+  ${field(t('what'), html`<textarea name="description" rows="5" required maxlength="3000" dir="auto">${project.description}</textarea>`)}
+  ${field(t('repo'), html`<input type="url" name="repo_url" value="${project.repo_url}" maxlength="500" placeholder="https://" dir="ltr">`, t('optional'))}
+  ${field(t('demo'), html`<input type="url" name="demo_url" value="${project.demo_url}" maxlength="500" placeholder="https://" dir="ltr">`, t('optional'))}
+  <button>${editing ? t('save') : t('submit')}</button>
+</fieldset></form></div>`;
+
+export const judgeHome = ({ t, event, judge, projects }) => {
+  const done = projects.filter((p) => p.scored).length;
+  return html`<div class="narrow">
+<p class="muted" dir="auto">${event.name}</p>
+<h1>${t('hello')} <bdi>${judge.name}</bdi></h1>
+${event.judging_open ? '' : notice(t('judgingClosed'), 'bad')}
+<p><strong>${done} / ${projects.length}</strong> ${t('progress')}</p>
+<progress max="${projects.length || 1}" value="${done}"></progress>
+<p class="muted">${t('skipHelp')}</p>
+${projects.length ? html`<ul class="cards one">${projects.map((p) => html`<li><a href="/j/${judge.token}/${p.id}"><strong dir="auto">${p.title}</strong><span dir="auto">${p.team}</span><em class="${p.scored ? 'done' : ''}">${p.scored ? t('scored') : t('toScore')}</em></a></li>`)}</ul>` : html`<p class="muted">${t('noProjects')}</p>`}</div>`;
+};
+
+export const judgeProject = ({ t, event, judge, project, criteria, values, notes, error }) => html`<div class="narrow">
+<a href="/j/${judge.token}">${t('back')}</a>
+<h1 dir="auto">${project.title}</h1>
+<p class="muted" dir="auto">${project.team}${project.members ? ` · ${project.members}` : ''}</p>
+<p class="prose" dir="auto">${project.description}</p>
+${links(t, project)}
+${notice(error, 'bad')}${event.judging_open ? '' : notice(t('judgingClosed'), 'bad')}
+<form method="post" class="stack"><fieldset ${event.judging_open ? '' : html`disabled`}>
+${criteria.map((c) => c.max <= 10
+    ? html`<fieldset class="scale"><legend dir="auto">${c.name}</legend><div>${Array.from({ length: c.max + 1 }, (_, n) => html`<label><input type="radio" name="c${c.id}" value="${n}" required ${values[c.id] === n ? html`checked` : ''}><span>${n}</span></label>`)}</div></fieldset>`
+    : field(c.name, html`<input type="number" name="c${c.id}" min="0" max="${c.max}" step="1" value="${values[c.id]}" required>`, `0–${c.max}`))}
+${field(t('notes'), html`<textarea name="notes" rows="3" maxlength="2000" dir="auto">${notes}</textarea>`, t('optional'))}
+<button>${t('saveScore')}</button>
+</fieldset></form></div>`;
+
+export const adminEvent = ({ t, event, criteria, judges, rows, ballots, locked, baseUrl, saved, error }) => {
+  const root = `/admin/e/${event.id}`;
+  const toggle = (name, label, help) => html`<label class="check"><input type="checkbox" name="${name}" value="1" ${event[name] ? html`checked` : ''}><span>${label}${help ? html`<small>${help}</small>` : ''}</span></label>`;
+  return html`
+<div class="title"><h1 dir="auto">${event.name}</h1><a class="button quiet" href="/e/${event.slug}">${t('publicPage')}</a></div>
+${notice(error, 'bad')}${saved ? notice(t('saved')) : ''}
+<div class="columns"><div>
+<section class="panel">
+  <div class="title"><h2>${t('leaderboard')}</h2><a href="${root}/scores.csv">${t('exportCsv')}</a></div>
+  <div data-live>${board({ t, rows, adjusted: event.adjust, detail: (r) => {
+    const own = ballots.filter((b) => b.project_id === r.project.id);
+    return html`<details><summary>${t('judges')}: ${r.judges}</summary>
+      ${own.map((b) => html`<p><bdi>${b.judge}</bdi>: <b>${b.score.toFixed(1)}</b>${b.notes ? html`<br><span class="prose" dir="auto">${b.notes}</span>` : ''}</p>`)}
+      ${button(`${root}/projects/${r.project.id}/delete`, t('remove'), { confirm: t('removeProject'), kind: 'danger' })}</details>`;
+  } })}</div>
+</section>
+<section class="panel"><h2>${t('judges')}</h2><p class="muted">${t('judgeHelp')}</p>
+<ul class="rows">${judges.map((j) => html`<li class="${j.disabled ? 'off' : ''}"><span><strong dir="auto">${j.name}</strong> <small>${j.count} / ${rows.length}</small></span>
+  <span class="actions"><button type="button" class="quiet" data-copy="${baseUrl}/j/${j.token}" data-done="${t('copied')}">${t('copy')}</button>
+  ${button(`${root}/judges/${j.id}/toggle`, j.disabled ? t('enable') : t('disable'))}
+  ${button(`${root}/judges/${j.id}/delete`, t('remove'), { confirm: t('removeJudge'), kind: 'danger' })}</span></li>`)}</ul>
+<form method="post" action="${root}/judges" class="inline">${field(t('judgeName'), html`<input name="name" required maxlength="100" dir="auto">`)}<button>${t('add')}</button></form>
+</section></div><div>
+<section class="panel"><h2>${t('settings')}</h2>
+<form method="post" action="${root}/settings" class="stack">
+  ${field(t('eventName'), html`<input name="name" value="${event.name}" required maxlength="100" dir="auto">`)}
+  ${field(t('description'), html`<textarea name="description" rows="3" maxlength="2000" dir="auto">${event.description}</textarea>`, t('optional'))}
+  ${toggle('submissions_open', t('submissionsOpen'))}${toggle('judging_open', t('judgingOpen'))}
+  ${toggle('published', t('published'))}${toggle('adjust', t('adjust'), t('adjustHelp'))}
+  <button>${t('save')}</button></form></section>
+<section class="panel"><h2>${t('criteria')}</h2><p class="muted">${t('weightHelp')}</p>
+<ul class="rows">${criteria.map((c) => html`<li><span><strong dir="auto">${c.name}</strong> <small>0–${c.max} · ${t('weight')} ${c.weight}</small></span>
+${locked || criteria.length === 1 ? '' : button(`${root}/criteria/${c.id}/delete`, t('remove'), { kind: 'danger' })}</li>`)}</ul>
+${locked ? html`<p class="muted">${t('criteriaLocked')}</p>` : html`<form method="post" action="${root}/criteria" class="inline">
+  ${field(t('criterion'), html`<input name="name" required maxlength="100" dir="auto">`)}
+  ${field(t('maxPoints'), html`<input type="number" name="max" value="10" min="1" max="1000" required>`)}
+  ${field(t('weight'), html`<input type="number" name="weight" value="1" min="0.1" max="100" step="0.1" required>`)}
+  <button>${t('add')}</button></form>`}</section>
+<details class="panel"><summary>${t('deleteEvent')}</summary><p>${t('deleteHelp')}</p>
+<form method="post" action="${root}/delete" class="inline">${field(t('eventName'), html`<input name="confirm" required autocomplete="off" dir="auto">`)}<button class="danger">${t('deleteEvent')}</button></form></details>
+</div></div>`;
+};
