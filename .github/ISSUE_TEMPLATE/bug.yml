@@ -3,7 +3,7 @@ description: A bug, a confusing screen or a wrong score
 labels: [bug]
 body:
   - type: textarea
-    attributes: { label: What happened?, description: What you did, what you expected and what you saw. Remove judge and team links first. They are private. }
+    attributes: { label: "What happened?", description: "What you did, what you expected and what you saw. Remove judge and team links first. They are private." }
     validations: { required: true }
   - type: input
     attributes: { label: HackJury version and how you run it, placeholder: "0.3.0, Docker" }

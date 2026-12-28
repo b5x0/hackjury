@@ -3,5 +3,5 @@ description: Something that would help at your hackathon
 labels: [enhancement]
 body:
   - type: textarea
-    attributes: { label: What problem would this solve at your event? }
+    attributes: { label: "What problem would this solve at your event?" }
     validations: { required: true }
