@@ -148,16 +148,21 @@ ${local ? notice(t('qrLocal'), 'bad') : ''}</div>
 <svg viewBox="0 0 ${j.qr.size} ${j.qr.size}" role="img" aria-label="${j.name}" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h${j.qr.size}v${j.qr.size}H0z"/><path fill="#000" d="${j.qr.path}"/></svg>
 <small dir="ltr">${j.link}</small></li>`)}</ul>`;
 
-export const assign = ({ t, event, judges, projects, assigned }) => html`
+export const assign = ({ t, event, judges, projects, assigned }) => {
+  const enabled = judges.filter((j) => !j.disabled);
+  const unrestricted = new Set(enabled.filter((j) => !projects.some((p) => assigned.has(`${j.id}-${p.id}`))).map((j) => j.id));
+  const count = (p) => enabled.filter((j) => unrestricted.has(j.id) || assigned.has(`${j.id}-${p.id}`)).length;
+  return html`
 <a href="/admin/e/${event.id}">${t('back')}</a>
 <h1>${t('assign')}</h1>
 <p class="muted">${t('assignHelp')}</p>
 ${judges.length && projects.length ? html`<form method="post" class="stack">
 <div class="grid"><table>
-<thead><tr><th scope="col">${t('projects')}</th>${judges.map((j) => html`<th scope="col" class="${j.disabled ? 'off' : ''}"><bdi>${j.name}</bdi></th>`)}</tr></thead>
-<tbody>${projects.map((p) => html`<tr><th scope="row"><bdi>${p.title}</bdi></th>${judges.map((j) => html`<td><label><input type="checkbox" name="a" value="${j.id}-${p.id}" aria-label="${j.name}: ${p.title}" ${assigned.has(`${j.id}-${p.id}`) ? html`checked` : ''}></label></td>`)}</tr>`)}</tbody>
+<thead><tr><th scope="col">${t('projects')}</th>${judges.map((j) => html`<th scope="col" class="${j.disabled ? 'off' : ''}"><bdi>${j.name}</bdi></th>`)}<th scope="col">${t('assignedJudges')}</th></tr></thead>
+<tbody>${projects.map((p) => html`<tr><th scope="row"><bdi>${p.title}</bdi></th>${judges.map((j) => html`<td><label><input type="checkbox" name="a" value="${j.id}-${p.id}" aria-label="${j.name}: ${p.title}" ${assigned.has(`${j.id}-${p.id}`) ? html`checked` : ''}></label></td>`)}<td>${count(p)}</td></tr>`)}</tbody>
 </table></div>
 <button>${t('save')}</button></form>` : html`<p class="muted">${t('assignEmpty')}</p>`}`;
+};
 
 /** A projector view for the closing ceremony: no navigation, only the top of the board. */
 export const present = ({ t, event, rows }) => shell({ lang: t.lang, title: event.name, className: 'present', content: html`<main>
@@ -218,3 +223,4 @@ ${locked ? html`<p class="muted">${t('criteriaLocked')}</p>` : html`<form method
 <form method="post" action="${root}/delete" class="inline">${field(t('eventName'), html`<input name="confirm" required autocomplete="off" dir="auto">`)}<button class="danger">${t('deleteEvent')}</button></form></details>
 </div></div>`;
 };
+

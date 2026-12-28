@@ -41,6 +41,7 @@ const TEXT = {
   criteriaLocked: ['Criteria are locked because scoring has started.', 'Les critères sont verrouillés car la notation a commencé.', 'المعايير مقفلة لأن التقييم بدأ.'],
   judges: ['Judges', 'Jury', 'الحكّام'],
   judgeCount: ['Judges:', 'Jurés\u00a0:', 'الحكّام:'],
+  assignedJudges: ['Assigned judges', 'Jurés affectés', 'الحكّام المعيّنون'],
   projectCount: ['Projects:', 'Projets\u00a0:', 'المشاريع:'],
   judgeName: ['Judge name', 'Nom du juré', 'اسم الحَكَم'],
   judgeHelp: ['Send each judge their own link. No account needed. Anyone with the link can score as that judge.', "Envoyez à chaque juré son propre lien. Aucun compte requis. Toute personne ayant le lien peut noter à sa place.", 'أرسل لكل حكم رابطه الخاص. لا حاجة إلى حساب. من يملك الرابط يستطيع التقييم باسمه.'],
@@ -116,3 +117,4 @@ export function pickLang(saved, header = '') {
 }
 
 export const allText = TEXT;
+
