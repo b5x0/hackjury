@@ -19,9 +19,10 @@ const projects = [
   id: db.run('INSERT INTO projects (event_id, token, title, team, description, repo_url) VALUES (?, ?, ?, ?, ?, ?)', event, newToken(), title, team, description, 'https://example.com').lastInsertRowid, quality,
 }));
 // The second judge is much stricter, and nobody has scored everything.
-const judges = [['Amira', 0.04, [0, 1, 2, 4]], ['Karim', -0.2, [0, 1, 3, 5]], ['Sofia', 0, [1, 2, 4]]].map(([name, bias, seen]) => {
+const judges = [['Amira', 0.04, [0, 1, 2, 4], [5]], ['Karim', -0.2, [0, 1, 3, 5], []], ['Sofia', 0, [1, 2, 4], []]].map(([name, bias, seen, toScore]) => {
   const token = newToken();
   const id = db.run('INSERT INTO judges (event_id, token, name) VALUES (?, ?, ?)', event, token, name).lastInsertRowid;
+  for (const i of [...seen, ...toScore]) db.run('INSERT INTO assignments VALUES (?, ?)', id, projects[i].id);
   for (const i of seen) {
     const scores = Object.fromEntries(criteria.map((c) => [c.id, Math.round(Math.min(1, projects[i].quality + bias) * c.max)]));
     db.run('INSERT INTO ballots (judge_id, project_id, scores) VALUES (?, ?, ?)', id, projects[i].id, JSON.stringify(scores));

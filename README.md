@@ -43,7 +43,8 @@ docker logs hackjury   # shows the organizer password
 1. Create an event and set the criteria. They lock once the first score is in.
 2. Share the public page so teams can submit.
 3. Add your judges and send each one their link.
-4. When judging ends, close scoring and make the leaderboard public.
+4. If judges will not all see every project, open **Assign projects** and tick who scores what. A judge with nothing ticked sees every project.
+5. When judging ends, close scoring and make the leaderboard public.
 
 ### Settings
 
@@ -62,7 +63,7 @@ Every score is first turned into a share of that criterion's maximum, then multi
 
 **The strict judge problem.** At most hackathons each judge sees only some projects, so being assigned a strict judge can cost a team the prize. With the correction on, HackJury compares judges on the projects they scored in common, estimates how far each one sits above or below the others, and removes that difference. In the demo, LeakFinder was scored only by the strictest judge: a plain average puts it 4th, and the corrected score puts it 2nd.
 
-It cannot do magic. Judges need projects in common, so have every project seen by at least two judges and mix the pairs. The organizer page always shows the plain average too. Tell teams before the event if you plan to use the correction.
+It cannot do magic. Judges need projects in common, so use **Assign projects** to have every project seen by at least two judges, and mix the pairs. The organizer page always shows the plain average too. Tell teams before the event if you plan to use the correction.
 
 The code is short and tested: [`src/scoring.js`](src/scoring.js).
 

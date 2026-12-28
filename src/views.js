@@ -120,6 +120,17 @@ ${field(t('notes'), html`<textarea name="notes" rows="3" maxlength="2000" dir="a
 <button>${t('saveScore')}</button>
 </fieldset></form></div>`;
 
+export const assign = ({ t, event, judges, projects, assigned }) => html`
+<a href="/admin/e/${event.id}">${t('back')}</a>
+<h1>${t('assign')}</h1>
+<p class="muted">${t('assignHelp')}</p>
+${judges.length && projects.length ? html`<form method="post" class="stack">
+<div class="grid"><table>
+<thead><tr><th scope="col">${t('projects')}</th>${judges.map((j) => html`<th scope="col" class="${j.disabled ? 'off' : ''}"><bdi>${j.name}</bdi></th>`)}</tr></thead>
+<tbody>${projects.map((p) => html`<tr><th scope="row"><bdi>${p.title}</bdi></th>${judges.map((j) => html`<td><label><input type="checkbox" name="a" value="${j.id}-${p.id}" aria-label="${j.name}: ${p.title}" ${assigned.has(`${j.id}-${p.id}`) ? html`checked` : ''}></label></td>`)}</tr>`)}</tbody>
+</table></div>
+<button>${t('save')}</button></form>` : html`<p class="muted">${t('assignEmpty')}</p>`}`;
+
 export const adminEvent = ({ t, event, criteria, judges, rows, ballots, locked, baseUrl, saved, error }) => {
   const root = `/admin/e/${event.id}`;
   const toggle = (name, label, help) => html`<label class="check"><input type="checkbox" name="${name}" value="1" ${event[name] ? html`checked` : ''}><span>${label}${help ? html`<small>${help}</small>` : ''}</span></label>`;
@@ -136,8 +147,8 @@ ${notice(error, 'bad')}${saved ? notice(t('saved')) : ''}
       ${button(`${root}/projects/${r.project.id}/delete`, t('remove'), { confirm: t('removeProject'), kind: 'danger' })}</details>`;
   } })}</div>
 </section>
-<section class="panel"><h2>${t('judges')}</h2><p class="muted">${t('judgeHelp')}</p>
-<ul class="rows">${judges.map((j) => html`<li class="${j.disabled ? 'off' : ''}"><span><strong dir="auto">${j.name}</strong> <small>${j.count} / ${rows.length}</small></span>
+<section class="panel"><div class="title"><h2>${t('judges')}</h2>${judges.length && rows.length ? html`<a href="${root}/assign">${t('assign')}</a>` : ''}</div><p class="muted">${t('judgeHelp')}</p>
+<ul class="rows">${judges.map((j) => html`<li class="${j.disabled ? 'off' : ''}"><span><strong dir="auto">${j.name}</strong> <small>${j.count} / ${j.total}</small></span>
   <span class="actions"><button type="button" class="quiet" data-copy="${baseUrl}/j/${j.token}" data-done="${t('copied')}">${t('copy')}</button>
   ${button(`${root}/judges/${j.id}/toggle`, j.disabled ? t('enable') : t('disable'))}
   ${button(`${root}/judges/${j.id}/delete`, t('remove'), { confirm: t('removeJudge'), kind: 'danger' })}</span></li>`)}</ul>

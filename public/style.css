@@ -68,6 +68,14 @@ summary { cursor: pointer; }
 .rows .off strong { text-decoration: line-through; color: var(--muted); }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .actions button { padding: 5px 10px; font-size: .9rem; }
+.grid { max-width: 100%; overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.grid table { border-collapse: collapse; }
+.grid th, .grid td { border-block-end: 1px solid var(--line); text-align: center; }
+.grid th { padding: 10px 14px; min-width: 80px; max-width: 220px; overflow-wrap: break-word; }
+.grid tr > :first-child { position: sticky; inset-inline-start: 0; background: var(--panel); text-align: start; min-width: 130px; }
+.grid .off { text-decoration: line-through; color: var(--muted); }
+.grid label { display: grid; place-items: center; min-height: 44px; cursor: pointer; }
+.grid input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
 .board { list-style: none; padding: 0; margin: 0; }
 .board > li { display: grid; grid-template-columns: 44px 1fr minmax(72px, 130px); gap: 14px; align-items: center; padding: 14px 0; border-block-end: 1px solid var(--line); }
 .rank { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); font-weight: 750; font-variant-numeric: tabular-nums; }

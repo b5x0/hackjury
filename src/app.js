@@ -80,6 +80,14 @@ export function createApp({ db, passwordHash, baseUrl = '' }) {
   ).map((b) => ({ ...b, judgeId: b.judge_id, projectId: b.project_id, values: JSON.parse(b.scores) }));
   const judgeByToken = (token) => db.get('SELECT * FROM judges WHERE token = ? AND disabled = 0', token) ?? fail(404);
 
+  /** The projects a judge should score: the assigned ones, or all of them if none are assigned. */
+  const projectsFor = (judge) => db.all(
+    `SELECT p.*, EXISTS (SELECT 1 FROM ballots WHERE project_id = p.id AND judge_id = j.id) AS scored
+     FROM judges j JOIN projects p ON p.event_id = j.event_id
+     WHERE j.id = ? AND (NOT EXISTS (SELECT 1 FROM assignments WHERE judge_id = j.id)
+       OR EXISTS (SELECT 1 FROM assignments WHERE judge_id = j.id AND project_id = p.id))
+     ORDER BY p.id`, judge.id);
+
   function results(event) {
     const criteria = criteriaOf(event);
     const ballots = ballotsOf(event);
@@ -89,7 +97,10 @@ export function createApp({ db, passwordHash, baseUrl = '' }) {
 
   function showAdminEvent(c, event, error) {
     const { criteria, ballots, rows } = results(event);
-    const judges = db.all('SELECT j.*, (SELECT count(*) FROM ballots WHERE judge_id = j.id) AS count FROM judges j WHERE event_id = ? ORDER BY id', event.id);
+    const judges = db.all('SELECT * FROM judges WHERE event_id = ? ORDER BY id', event.id).map((j) => {
+      const list = projectsFor(j);
+      return { ...j, total: list.length, count: list.filter((p) => p.scored).length };
+    });
     return c.show(event.name, view.adminEvent({
       t: c.t, event, criteria, judges, rows, error,
       ballots: ballots.map((b) => ({ ...b, score: ballotScore(criteria, b.values) })),
@@ -177,7 +188,7 @@ export function createApp({ db, passwordHash, baseUrl = '' }) {
       const judge = judgeByToken(token);
       const event = eventById(judge.event_id);
       // Each judge starts at a different project, so the last ones are not always judged by tired people.
-      const list = db.all('SELECT p.*, EXISTS (SELECT 1 FROM ballots WHERE project_id = p.id AND judge_id = ?) AS scored FROM projects p WHERE event_id = ? ORDER BY id', judge.id, event.id);
+      const list = projectsFor(judge);
       const start = list.length ? (judge.id * 7) % list.length : 0;
       return c.show(event.name, view.judgeHome({ t: c.t, event, judge, projects: [...list.slice(start), ...list.slice(0, start)] }));
     }],
@@ -246,6 +257,22 @@ export function createApp({ db, passwordHash, baseUrl = '' }) {
     ['POST', '/admin/e/:/judges', change((c, event) => {
       db.run('INSERT INTO judges (event_id, token, name) VALUES (?, ?, ?)', event.id, newToken(), cleanText(c.form, 'name', 'judgeName', 100));
     }), true],
+    ['GET', '/admin/e/:/assign', (c, id) => {
+      const event = eventById(id);
+      const judges = db.all('SELECT * FROM judges WHERE event_id = ? ORDER BY id', event.id);
+      const projects = db.all('SELECT * FROM projects WHERE event_id = ? ORDER BY id', event.id);
+      const assigned = new Set(db.all('SELECT a.* FROM assignments a JOIN judges j ON j.id = a.judge_id WHERE j.event_id = ?', event.id).map((a) => `${a.judge_id}-${a.project_id}`));
+      return c.show(c.t('assign'), view.assign({ t: c.t, event, judges, projects, assigned }));
+    }, true],
+    ['POST', '/admin/e/:/assign', change((c, event) => db.transaction(() => {
+      db.run('DELETE FROM assignments WHERE judge_id IN (SELECT id FROM judges WHERE event_id = ?)', event.id);
+      for (const pair of c.form.getAll('a')) {
+        const [judgeId, projectId = ''] = pair.split('-');
+        // The join drops anything from another event, or removed since the page was opened.
+        db.run(`INSERT OR IGNORE INTO assignments SELECT j.id, p.id FROM judges j JOIN projects p ON p.event_id = j.event_id
+          WHERE j.event_id = ? AND j.id = ? AND p.id = ?`, event.id, judgeId, projectId);
+      }
+    })), true],
     ['POST', '/admin/e/:/judges/:/toggle', change((c, event, id) => {
       db.run('UPDATE judges SET disabled = 1 - disabled WHERE id = ? AND event_id = ?', id, event.id);
     }), true],
@@ -270,7 +297,7 @@ export function createApp({ db, passwordHash, baseUrl = '' }) {
   }
   function judging(token, projectId) {
     const judge = judgeByToken(token);
-    const project = db.get('SELECT * FROM projects WHERE id = ? AND event_id = ?', projectId, judge.event_id) ?? fail(404);
+    const project = projectsFor(judge).find((p) => String(p.id) === projectId) ?? fail(404);
     return { judge, project, event: eventById(judge.event_id) };
   }
 

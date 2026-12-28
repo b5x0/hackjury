@@ -46,6 +46,13 @@ CREATE TABLE IF NOT EXISTS ballots (
   notes TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (judge_id, project_id)
 );
+-- Which projects a judge scores. A judge with no rows here scores all of them.
+CREATE TABLE IF NOT EXISTS assignments (
+  judge_id INTEGER NOT NULL REFERENCES judges(id) ON DELETE CASCADE,
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  PRIMARY KEY (judge_id, project_id)
+);
+CREATE INDEX IF NOT EXISTS assignments_project ON assignments(project_id);
 CREATE INDEX IF NOT EXISTS projects_event ON projects(event_id);
 CREATE INDEX IF NOT EXISTS judges_event ON judges(event_id);
 CREATE INDEX IF NOT EXISTS ballots_project ON ballots(project_id);

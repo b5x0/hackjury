@@ -103,6 +103,51 @@ test('a judge cannot score another event, and a disabled link stops working', as
   assert.equal((await get(`/j/${judge.token}`)).status, 404);
 });
 
+test('assigned judges see and score only their projects', async () => {
+  const event = await makeEvent('Assigned');
+  const other = await makeEvent('Elsewhere');
+  const [a, b] = [await submit(event, { title: 'Alpha' }), await submit(event, { title: 'Beta' })];
+  const [amira, karim] = [await addJudge(event, 'Amira'), await addJudge(event, 'Karim')];
+  const foreign = await submit(other);
+  const assign = (...pairs) => post(`/admin/e/${event.id}/assign`, pairs.map(([j, p]) => ['a', `${j.id}-${p.id}`]), { admin: true });
+  const home = async (judge) => (await get(`/j/${judge.token}`)).text();
+  const score = async (judge, p, n) => (await post(`/j/${judge.token}/${p.id}`, marks(event, n))).status;
+
+  assert.equal(await score(amira, b, 4), 303, 'without assignments a judge can score anything');
+  assert.equal((await assign([amira, a], [amira, foreign])).status, 303);
+  assert.equal(db.get('SELECT count(*) AS n FROM assignments WHERE judge_id = ?', amira.id).n, 1, 'other events are ignored');
+
+  const page = await home(amira);
+  assert.ok(page.includes('Alpha') && !page.includes('Beta'));
+  assert.match(page, /0 \/ 1/);
+  assert.equal((await get(`/j/${amira.token}/${b.id}`)).status, 404);
+  assert.equal(await score(amira, b, 9), 404);
+  assert.equal(await score(amira, a, 7), 303);
+  assert.match(await home(karim), /0 \/ 2/, 'a judge with nothing ticked still sees everything');
+
+  const grid = await (await get(`/admin/e/${event.id}/assign`, { admin: true })).text();
+  assert.deepEqual([...grid.matchAll(/value="([\d-]+)"[^>]* checked/g)].map((m) => m[1]), [`${amira.id}-${a.id}`]);
+  const csv = await (await get(`/admin/e/${event.id}/scores.csv`, { admin: true })).text();
+  assert.match(csv, /"Beta","Owls","",40,40,1/, 'the earlier score still counts');
+
+  await assign();
+  assert.match(await home(amira), /2 \/ 2/, 'unticking everything opens all projects again');
+});
+
+test('assigning needs a login and cannot touch another event', async () => {
+  const [mine, other] = [await makeEvent('Mine too'), await makeEvent('Other too')];
+  const p = await submit(other);
+  const judge = await addJudge(other, 'Nour');
+  const pair = { a: `${judge.id}-${p.id}` };
+  assert.equal(where(await get(`/admin/e/${other.id}/assign`)), '/login');
+  assert.equal(where(await post(`/admin/e/${other.id}/assign`, pair)), '/login');
+  await post(`/admin/e/${mine.id}/assign`, pair, { admin: true });
+  assert.equal(db.get('SELECT count(*) AS n FROM assignments WHERE judge_id = ?', judge.id).n, 0);
+  await post(`/admin/e/${other.id}/assign`, pair, { admin: true });
+  await post(`/admin/e/${mine.id}/assign`, {}, { admin: true });
+  assert.equal(db.get('SELECT count(*) AS n FROM assignments WHERE judge_id = ?', judge.id).n, 1);
+});
+
 test('bad scores are rejected and nothing is saved', async () => {
   const event = await makeEvent('Scores');
   const p = await submit(event);
