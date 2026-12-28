@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 import { createApp, csvCell, hashPassword } from '../src/app.js';
 import { openDb } from '../src/db.js';
 import { allText, LANGS } from '../src/i18n.js';
+import { localInput, zonedTime } from '../src/time.js';
 
 const db = openDb(':memory:');
 const server = createApp({ db, passwordHash: hashPassword('secret'), trustProxy: true });
@@ -253,6 +258,138 @@ test('deleting an event needs its exact name and removes everything', async () =
 
 test('oversized forms are refused', async () => {
   assert.equal((await post('/login', { password: 'x'.repeat(70_000) })).status, 413);
+});
+
+const saveSettings = (event, fields) => post(`/admin/e/${event.id}/settings`, { name: event.name, ...open, ...fields }, { admin: true });
+const reload = (event) => db.get('SELECT * FROM events WHERE id = ?', event.id);
+
+test('the deadline is enforced by the server on both sides', async () => {
+  const event = await makeEvent('Deadline');
+  assert.equal((await saveSettings(event, { deadline: '2999-06-01T18:00', timezone: 'Africa/Tunis' })).status, 303);
+  assert.equal(reload(event).deadline, Date.UTC(2999, 5, 1, 17));
+  const p = await submit(event);
+  assert.equal((await post(`/p/${p.token}`, { ...project, title: 'On time' })).status, 303);
+  const before = await (await get(`/e/${event.slug}`)).text();
+  assert.match(before, /18:00 GMT\+1.*\(Africa\/Tunis\)/);
+  assert.match(before, /data-countdown="\d+"/);
+  assert.ok(before.includes(`/e/${event.slug}/submit`));
+
+  assert.equal((await saveSettings(event, { deadline: '2000-01-01T00:00', timezone: 'UTC' })).status, 303);
+  for (const res of [await post(`/e/${event.slug}/submit`, project), await post(`/p/${p.token}`, { ...project, title: 'Late' })]) {
+    assert.equal(res.status, 403);
+    assert.match(await res.text(), /Submissions are closed\./);
+  }
+  assert.equal(db.get('SELECT title FROM projects WHERE id = ?', p.id).title, 'On time');
+  for (const path of [`/e/${event.slug}/submit`, `/p/${p.token}`]) {
+    const page = await (await get(path)).text();
+    assert.match(page, /<fieldset disabled>/, path);
+    assert.ok(page.includes('Submissions are closed.') && !page.includes('data-countdown'), path);
+  }
+  assert.ok(!(await (await get(`/e/${event.slug}`)).text()).includes(`/e/${event.slug}/submit`));
+
+  // Just passed.
+  db.run('UPDATE events SET deadline = ? WHERE id = ?', Date.now() - 1, event.id);
+  assert.equal((await post(`/e/${event.slug}/submit`, project)).status, 403);
+
+  // The switch still closes at once, whatever the deadline says.
+  await saveSettings(event, { submissions_open: '0', deadline: '2999-01-01T00:00' });
+  assert.equal((await post(`/e/${event.slug}/submit`, project)).status, 403);
+
+  // An empty deadline means none.
+  await saveSettings(event, { deadline: '' });
+  assert.equal(reload(event).deadline, null);
+  assert.equal((await post(`/e/${event.slug}/submit`, project)).status, 303);
+});
+
+test('a bad deadline or time zone is refused, named, and kept in the form', async () => {
+  const event = await makeEvent('Bad dates');
+  await saveSettings(event, { deadline: '2999-06-01T18:00', timezone: 'Europe/Paris' });
+  const saved = reload(event);
+  const bad = [{ deadline: 'tomorrow' }, { deadline: '2027-02-30T10:00' }, { deadline: '2027-13-01T10:00' }, { deadline: '2027-01-01T24:00' },
+    { deadline: '2027-01-01' }, { deadline: '0099-01-01T10:00' }, { timezone: 'Mars/Olympus' }, { deadline: '', timezone: '<script>' }];
+  for (const fields of bad) {
+    const res = await saveSettings(event, { name: 'Changed', deadline: '2998-01-01T10:00', timezone: 'Asia/Tokyo', ...fields });
+    assert.equal(res.status, 400, JSON.stringify(fields));
+    const page = await res.text();
+    assert.match(page, new RegExp(`name="${fields.timezone ? 'timezone' : 'deadline'}" aria-invalid="true"`), JSON.stringify(fields));
+    if (fields.timezone) assert.match(page, /name="deadline"[^>]*value="(2998-01-01T10:00)?"/);
+    else assert.ok(page.includes(`value="${fields.deadline}"`) && page.includes('<option selected>Asia/Tokyo</option>'));
+    assert.ok(!page.includes('<script>'), 'typed text is escaped');
+  }
+  assert.deepEqual(reload(event), saved);
+});
+
+test('wall clock times follow the chosen zone, including clock changes', () => {
+  const at = (local, zone) => new Date(zonedTime(local, zone)).toISOString();
+  assert.equal(at('2027-01-15T12:00', 'UTC'), '2027-01-15T12:00:00.000Z');
+  assert.equal(at('2027-01-15T12:00', 'Asia/Kolkata'), '2027-01-15T06:30:00.000Z');
+  assert.equal(at('2027-01-15T12:00', 'America/New_York'), '2027-01-15T17:00:00.000Z');
+  assert.equal(at('2027-07-15T12:00', 'America/New_York'), '2027-07-15T16:00:00.000Z');
+  // 02:30 does not exist on this night: it becomes 03:30.
+  assert.equal(at('2027-03-14T02:30', 'America/New_York'), '2027-03-14T07:30:00.000Z');
+  assert.equal(localInput(zonedTime('2027-03-14T02:30', 'America/New_York'), 'America/New_York'), '2027-03-14T03:30');
+  assert.equal(at('2027-03-28T02:30', 'Europe/Paris'), '2027-03-28T01:30:00.000Z');
+  // 01:30 happens twice on this night: the first one counts.
+  assert.equal(at('2027-11-07T01:30', 'America/New_York'), '2027-11-07T05:30:00.000Z');
+  assert.equal(at('2027-10-31T02:30', 'Europe/Paris'), '2027-10-31T00:30:00.000Z');
+});
+
+test('the settings form shows the saved time in its zone, and pages use their language', async () => {
+  const event = await makeEvent('Zones');
+  await saveSettings(event, { deadline: '2999-12-31T23:30', timezone: 'Asia/Tokyo' });
+  const form = await (await get(`/admin/e/${event.id}`, { admin: true })).text();
+  assert.match(form, /name="deadline" value="2999-12-31T23:30"/);
+  assert.match(form, /<option selected>Asia\/Tokyo<\/option>/);
+  for (const [lang, month] of [['en', 'December'], ['fr', 'décembre'], ['ar', 'ديسمبر']]) {
+    const page = await (await get(`/e/${event.slug}`, { headers: { cookie: `lang=${lang}` } })).text();
+    assert.ok(page.includes(month) && page.includes('(Asia/Tokyo)') && page.includes('23:30'), lang);
+  }
+});
+
+test('the presenter view never shows unpublished results', async () => {
+  const event = await makeEvent('Ceremony');
+  const judge = await addJudge(event, 'Hidden Judge');
+  for (let i = 1; i <= 12; i++) {
+    const p = await submit(event, { title: `Entry ${String(i).padStart(2, '0')}` });
+    if (i <= 11) await post(`/j/${judge.token}/${p.id}`, marks(event, i === 11 ? 0 : 11 - i));
+  }
+  const view = async (options) => (await get(`/e/${event.slug}/present`, options)).text();
+  for (const options of [{}, { admin: true }]) {
+    const hidden = await view(options);
+    assert.ok(!hidden.includes('Entry') && !hidden.includes('Owls'));
+    assert.match(hidden, /data-live.*not public yet/s);
+  }
+  await saveSettings(event, { published: '1' });
+  const shown = await view();
+  assert.equal(shown.match(/<li /g).length, 10);
+  assert.ok(shown.indexOf('Entry 01') < shown.indexOf('Entry 02'));
+  assert.ok(!shown.includes('Entry 11') && !shown.includes('Entry 12'), 'only the top ten scored projects');
+  assert.ok(!shown.includes('<nav') && !shown.includes('<header') && !shown.includes('Hidden Judge'));
+  await saveSettings(event, {});
+  assert.ok(!(await view()).includes('Entry'), 'unpublishing hides them again');
+  assert.equal((await get('/e/nope/present')).status, 404);
+  assert.ok((await (await get(`/admin/e/${event.id}`, { admin: true })).text()).includes(`href="/e/${event.slug}/present"`));
+});
+
+test('a database from 0.2 is upgraded in place', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hackjury-'));
+  try {
+    const path = join(dir, 'old.db');
+    const old = new DatabaseSync(path);
+    old.exec(`CREATE TABLE events (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '', submissions_open INTEGER NOT NULL DEFAULT 1, judging_open INTEGER NOT NULL DEFAULT 1,
+      published INTEGER NOT NULL DEFAULT 0, adjust INTEGER NOT NULL DEFAULT 0);
+      INSERT INTO events (slug, name, published) VALUES ('kept', 'Kept', 1);`);
+    old.close();
+    for (let start = 0; start < 2; start++) {
+      const upgraded = openDb(path);
+      const event = upgraded.get("SELECT * FROM events WHERE slug = 'kept'");
+      assert.deepEqual([event.name, event.published, event.deadline, event.timezone], ['Kept', 1, null, 'UTC']);
+      upgraded.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('CSV cells cannot run as spreadsheet formulas', () => {

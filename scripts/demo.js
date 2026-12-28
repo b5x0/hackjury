@@ -5,6 +5,8 @@ import { newToken, openDb } from '../src/db.js';
 const db = openDb(':memory:');
 const port = Number(process.env.PORT ?? 3000);
 const event = db.run("INSERT INTO events (slug, name, description, published, adjust) VALUES ('demo', 'Demo Hackathon', '24 hours to build something useful for your city.', 1, 1)").lastInsertRowid;
+// A deadline two days away, to show the countdown.
+db.run('UPDATE events SET deadline = ?, timezone = ? WHERE id = ?', (Math.floor(Date.now() / 60_000) + 2 * 24 * 60) * 60_000, 'Africa/Tunis', event);
 const criteria = [['Innovation', 10, 1], ['Technical work', 10, 2], ['Design', 10, 1], ['Pitch', 20, 1]].map(([name, max, weight]) => ({
   id: db.run('INSERT INTO criteria (event_id, name, max, weight) VALUES (?, ?, ?, ?)', event, name, max, weight).lastInsertRowid, max,
 }));
@@ -32,6 +34,7 @@ const judges = [['Amira', 0.04, [0, 1, 2, 4], [5]], ['Karim', -0.2, [0, 1, 3, 5]
 
 createApp({ db, passwordHash: hashPassword('demo') }).listen(port, '127.0.0.1', () => console.log(`
   Public page   http://localhost:${port}/e/demo
+  Projector     http://localhost:${port}/e/demo/present
   Judge link    http://localhost:${port}/j/${judges[0]}
   Organizer     http://localhost:${port}/login   password: demo
 `));

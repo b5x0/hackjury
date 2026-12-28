@@ -26,6 +26,13 @@ const TEXT = {
   published: ['Leaderboard is public', 'Le classement est public', 'الترتيب متاح للجميع'],
   adjust: ['Correct for strict and generous judges', 'Compenser la sévérité ou la générosité des jurés', 'تصحيح أثر الحكّام المتشدّدين أو المتساهلين'],
   adjustHelp: ['Compares judges on the projects they both scored. Useful when each judge sees only some projects.', "Compare les jurés sur les projets qu'ils ont notés en commun. Utile quand chacun ne voit qu'une partie des projets.", 'يقارن الحكّام في المشاريع التي قيّموها معًا. مفيد عندما يرى كل حكم بعض المشاريع فقط.'],
+  deadline: ['Submission deadline', 'Date limite de soumission', 'آخر أجل لإرسال المشاريع'],
+  deadlineIs: ['Submission deadline:', 'Date limite de soumission\u00a0:', 'آخر أجل لإرسال المشاريع:'],
+  deadlineHelp: ['optional, empty for none', 'facultatif, vide si aucune', 'اختياري، اتركه فارغًا إن لم يوجد'],
+  timeZone: ['Time zone', 'Fuseau horaire', 'المنطقة الزمنية'],
+  timeLeft: ['Time left:', 'Temps restant\u00a0:', 'الوقت المتبقي:'],
+  presenter: ['Presenter view', 'Vue de présentation', 'العرض على الشاشة'],
+  noScores: ['No scores yet.', 'Aucune note pour le moment.', 'لا توجد تقييمات بعد.'],
   criteria: ['Criteria', 'Critères', 'معايير التقييم'],
   criterion: ['Criterion', 'Critère', 'المعيار'],
   maxPoints: ['Max points', 'Points max', 'الحدّ الأقصى للنقاط'],
@@ -98,6 +105,7 @@ export function translator(lang) {
     return TEXT[key][column];
   };
   t.score = (n) => n.toLocaleString(lang === 'ar' ? 'ar-TN' : lang, { minimumFractionDigits: 1, maximumFractionDigits: 1, numberingSystem: 'latn' });
+  t.lang = lang;
   return t;
 }
 

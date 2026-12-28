@@ -58,6 +58,15 @@ CREATE INDEX IF NOT EXISTS judges_event ON judges(event_id);
 CREATE INDEX IF NOT EXISTS ballots_project ON ballots(project_id);
 `;
 
+// Columns added since 0.2. CREATE TABLE IF NOT EXISTS never adds them, so both
+// new and existing databases get them here.
+const NEW_COLUMNS = [
+  // UTC epoch milliseconds, or NULL for no deadline.
+  ['events', 'deadline', 'INTEGER'],
+  // The zone the organizer chose, used to show the deadline.
+  ['events', 'timezone', "TEXT NOT NULL DEFAULT 'UTC'"],
+];
+
 export const newToken = () => randomBytes(24).toString('base64url');
 
 /** Open the database and return small query helpers. */
@@ -65,6 +74,9 @@ export function openDb(path) {
   const db = new DatabaseSync(path, { timeout: 5000 });
   db.exec('PRAGMA journal_mode = WAL');
   db.exec(SCHEMA);
+  for (const [table, column, type] of NEW_COLUMNS) {
+    if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  }
   const cache = new Map();
   const prepare = (sql) => {
     if (!cache.has(sql)) cache.set(sql, db.prepare(sql));

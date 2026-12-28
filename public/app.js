@@ -19,6 +19,25 @@ document.addEventListener('click', async (event) => {
   }
 });
 
+// Count down to the submission deadline. The server sends the time remaining,
+// so a wrong clock on this device does not matter.
+for (const countdown of document.querySelectorAll('[data-countdown]')) {
+  const end = Date.now() + Number(countdown.dataset.countdown);
+  const days = new Intl.NumberFormat(`${document.documentElement.lang}-u-nu-latn`, { style: 'unit', unit: 'day', unitDisplay: 'long' });
+  const tick = () => {
+    const left = Math.ceil((end - Date.now()) / 1000);
+    if (left <= 0) {
+      countdown.textContent = countdown.dataset.closed;
+      return;
+    }
+    const clock = [left / 3600 % 24, left / 60 % 60, left % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':');
+    const whole = Math.floor(left / 86_400);
+    countdown.textContent = [countdown.dataset.label, whole ? days.format(whole) : '', clock].filter(Boolean).join(' ');
+    setTimeout(tick, 1000);
+  };
+  tick();
+}
+
 // Keep the leaderboard current, but never while someone is reading details or using a link in it.
 if (document.querySelector('[data-live]')) {
   setInterval(async () => {

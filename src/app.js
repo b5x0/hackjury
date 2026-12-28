@@ -5,6 +5,7 @@ import { newToken } from './db.js';
 import { pickLang, LANGS, translator } from './i18n.js';
 import { qrPath } from './qr.js';
 import { ballotScore, rank } from './scoring.js';
+import { cleanZone, submissionsOpen, zonedTime } from './time.js';
 import * as view from './views.js';
 
 const SESSION_DAYS = 7;
@@ -48,6 +49,15 @@ const cleanNumber = (form, name, label, min, max, whole = false) => {
   const value = raw ? Number(raw) : NaN;
   if (!(value >= min && value <= max) || (whole && !Number.isInteger(value))) throw new InvalidField(name, label);
   return value;
+};
+/** Returns [deadline, zone]. An empty deadline means there is none. */
+const cleanDeadline = (form) => {
+  const zone = cleanZone(form.get('timezone') || 'UTC');
+  if (!zone) throw new InvalidField('timezone', 'timeZone');
+  const local = form.get('deadline')?.trim();
+  const deadline = local ? zonedTime(local, zone) : null;
+  if (local && deadline === null) throw new InvalidField('deadline', 'deadline');
+  return [deadline, zone];
 };
 const cleanProject = (form) => [
   cleanText(form, 'title', 'title', 100), cleanText(form, 'team', 'team', 100),
@@ -185,10 +195,16 @@ export function createApp({ db, passwordHash, baseUrl = '', trustProxy = false }
       const event = eventBySlug(slug);
       return c.show(event.name, view.publicEvent({ t: c.t, event, rows: event.published ? results(event).rows : [] }));
     }],
+    ['GET', '/e/:/present', (c, slug) => {
+      const event = eventBySlug(slug);
+      // Ties share a rank, so this keeps everyone tied for tenth.
+      const rows = event.published ? results(event).rows.filter((r) => r.rank !== null && r.rank <= 10) : [];
+      return c.send(200, 'text/html; charset=utf-8', String(view.present({ t: c.t, event, rows })));
+    }],
     ['GET', '/e/:/submit', (c, slug) => c.show(c.t('submit'), view.projectForm({ t: c.t, event: eventBySlug(slug) }))],
     ['POST', '/e/:/submit', (c, slug) => {
       const event = eventBySlug(slug);
-      if (!event.submissions_open) fail(403, 'submissionsClosed');
+      if (!submissionsOpen(event)) fail(403, 'submissionsClosed');
       return c.tryForm(() => {
         const values = cleanProject(c.form);
         const count = db.get('SELECT count(*) AS n FROM projects WHERE event_id = ?', event.id).n;
@@ -208,7 +224,7 @@ export function createApp({ db, passwordHash, baseUrl = '', trustProxy = false }
     ['POST', '/p/:', (c, token) => {
       const project = db.get('SELECT * FROM projects WHERE token = ?', token) ?? fail(404);
       const event = eventById(project.event_id);
-      if (!event.submissions_open) fail(403, 'submissionsClosed');
+      if (!submissionsOpen(event)) fail(403, 'submissionsClosed');
       return c.tryForm(() => {
         db.run('UPDATE projects SET title = ?, team = ?, members = ?, description = ?, repo_url = ?, demo_url = ? WHERE id = ?', ...cleanProject(c.form), project.id);
         return c.redirect(`/p/${token}?saved=1`);
@@ -273,8 +289,8 @@ export function createApp({ db, passwordHash, baseUrl = '', trustProxy = false }
     }, true],
     ['POST', '/admin/e/:/settings', change((c, event) => {
       const flags = ['submissions_open', 'judging_open', 'published', 'adjust'].map((k) => (c.form.get(k) === '1' ? 1 : 0));
-      db.run('UPDATE events SET name = ?, description = ?, submissions_open = ?, judging_open = ?, published = ?, adjust = ? WHERE id = ?',
-        cleanText(c.form, 'name', 'eventName', 100), cleanText(c.form, 'description', 'description', 2000, false), ...flags, event.id);
+      db.run('UPDATE events SET name = ?, description = ?, submissions_open = ?, judging_open = ?, published = ?, adjust = ?, deadline = ?, timezone = ? WHERE id = ?',
+        cleanText(c.form, 'name', 'eventName', 100), cleanText(c.form, 'description', 'description', 2000, false), ...flags, ...cleanDeadline(c.form), event.id);
     }, (c) => Object.fromEntries(c.form)), true],
     ['POST', '/admin/e/:/criteria', change((c, event) => {
       assertUnlocked(event);

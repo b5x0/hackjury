@@ -5,6 +5,7 @@ Run the judging of a hackathon from one small app you host yourself: teams submi
 ![The organizer page with a leaderboard and event settings](docs/organizer.jpg)
 
 - **No accounts for judges or teams.** Each judge gets a private link. Each team gets a private link to edit its project.
+- **Deadline and projector view.** Submissions can close on their own, and a full-screen top 10 is ready for the closing ceremony.
 - **Fair scoring.** Criteria have clear weights, and you can correct for strict or generous judges.
 - **English, French and Arabic**, including right-to-left layout.
 - **Easy to host.** One Node process, one SQLite file, no npm dependencies.
@@ -41,10 +42,10 @@ docker logs hackjury   # shows the organizer password
 ```
 
 1. Create an event and set the criteria. They lock once the first score is in.
-2. Share the public page so teams can submit.
+2. Share the public page so teams can submit. In **Settings** you can set a submission deadline and its time zone. After it, teams can no longer submit or edit. Turning off "Teams can submit and edit projects" closes at once.
 3. Add your judges and send each one their link.
 4. If judges will not all see every project, open **Assign projects** and tick who scores what. A judge with nothing ticked sees every project.
-5. When judging ends, close scoring and make the leaderboard public.
+5. When judging ends, close scoring and make the leaderboard public. **Presenter view** shows the top 10 on a projector, and no results until the leaderboard is public.
 
 ### Settings
 

@@ -1,8 +1,8 @@
 import { html } from './html.js';
 import { LANGS } from './i18n.js';
+import { formatTime, localInput, submissionsOpen, ZONES } from './time.js';
 
-export function page({ t, lang, title, body, admin, path }) {
-  return html`<!doctype html>
+const shell = ({ lang, title, className, content }) => html`<!doctype html>
 <html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">
 <head>
 <meta charset="utf-8">
@@ -11,8 +11,13 @@ export function page({ t, lang, title, body, admin, path }) {
 <link rel="stylesheet" href="/style.css">
 <script src="/app.js" defer></script>
 </head>
-<body>
-<header class="top">
+<body${className ? html` class="${className}"` : ''}>
+${content}
+</body>
+</html>`;
+
+export function page({ t, lang, title, body, admin, path }) {
+  return shell({ lang, title, content: html`<header class="top">
   <a class="brand" href="/">HackJury</a>
   <nav>
     ${Object.entries(LANGS).map(([code, name]) => html`<a href="/lang/${code}?to=${encodeURIComponent(path)}" lang="${code}" ${code === lang ? html`aria-current="true"` : ''}>${name}</a>`)}
@@ -21,10 +26,15 @@ export function page({ t, lang, title, body, admin, path }) {
       : html`<a href="/login">${t('organizer')}</a>`}
   </nav>
 </header>
-<main>${body}</main>
-</body>
-</html>`;
+<main>${body}</main>` });
 }
+
+/** The deadline as text, with a countdown added by app.js while it is running. */
+const deadlineNote = (t, event) => {
+  if (event.deadline === null) return '';
+  return html`<p class="deadline">${t('deadlineIs')} <time datetime="${new Date(event.deadline).toISOString()}">${formatTime(event.deadline, event.timezone, t.lang)}</time> <bdi dir="ltr">(${event.timezone})</bdi>
+  ${submissionsOpen(event) ? html`<span data-countdown="${event.deadline - Date.now()}" data-label="${t('timeLeft')}" data-closed="${t('submissionsClosed')}"></span>` : ''}</p>`;
+};
 
 const field = (label, input, hint) => html`<label class="field"><span>${label}${hint ? html` <small>(${hint})</small>` : ''}</span>${input}</label>`;
 const notice = (text, kind = 'ok') => (text ? html`<p class="notice ${kind}" role="${kind === 'bad' ? 'alert' : 'status'}" ${kind === 'bad' ? html`id="problem"` : ''}>${text}</p>` : '');
@@ -77,17 +87,21 @@ const board = ({ t, rows, adjusted, detail }) => rows.length ? html`<ol class="b
 
 export const publicEvent = ({ t, event, rows }) => html`
 <section class="hero"><h1 dir="auto">${event.name}</h1><p class="prose" dir="auto">${event.description}</p>
-${event.submissions_open ? html`<a class="button" href="/e/${event.slug}/submit">${t('submit')}</a>` : html`<p class="muted">${t('submissionsClosed')}</p>`}</section>
+${deadlineNote(t, event)}
+${submissionsOpen(event) ? html`<a class="button" href="/e/${event.slug}/submit">${t('submit')}</a>` : html`<p class="muted">${t('submissionsClosed')}</p>`}</section>
 <h2>${t('leaderboard')}</h2>
 <div data-live>${event.published ? board({ t, rows }) : html`<p class="muted">${t('notPublished')}</p>`}</div>`;
 
-export const projectForm = ({ t, event, project = {}, saved, error, editing }) => html`<div class="narrow">
+export const projectForm = ({ t, event, project = {}, saved, error, editing }) => {
+  const open = submissionsOpen(event);
+  return html`<div class="narrow">
 <p class="muted" dir="auto">${event.name}</p>
 <h1>${editing ? t('editProject') : t('submit')}</h1>
 ${notice(error, 'bad')}${saved ? notice(t('saved')) : ''}
 ${editing ? html`<p class="keep">${t('keepLink')} <button type="button" class="quiet" hidden data-copy-page data-done="${t('copied')}">${t('copy')}</button></p>` : ''}
-${event.submissions_open ? '' : notice(t('submissionsClosed'), 'bad')}
-<form method="post" class="stack"><fieldset ${event.submissions_open ? '' : html`disabled`}>
+${deadlineNote(t, event)}
+${open ? '' : notice(t('submissionsClosed'), 'bad')}
+<form method="post" class="stack"><fieldset ${open ? '' : html`disabled`}>
   ${field(t('title'), html`<input name="title" value="${project.title}" required maxlength="100" dir="auto">`)}
   ${field(t('team'), html`<input name="team" value="${project.team}" required maxlength="100" dir="auto">`)}
   ${field(t('members'), html`<input name="members" value="${project.members}" maxlength="300" dir="auto">`, t('optional'))}
@@ -96,6 +110,7 @@ ${event.submissions_open ? '' : notice(t('submissionsClosed'), 'bad')}
   ${field(t('demo'), html`<input type="url" name="demo_url" value="${project.demo_url}" maxlength="500" placeholder="https://" dir="ltr">`, t('optional'))}
   <button>${editing ? t('save') : t('submit')}</button>
 </fieldset></form></div>`;
+};
 
 export const judgeHome = ({ t, event, judge, projects }) => {
   const done = projects.filter((p) => p.scored).length;
@@ -144,11 +159,24 @@ ${judges.length && projects.length ? html`<form method="post" class="stack">
 </table></div>
 <button>${t('save')}</button></form>` : html`<p class="muted">${t('assignEmpty')}</p>`}`;
 
+/** A projector view for the closing ceremony: no navigation, only the top of the board. */
+export const present = ({ t, event, rows }) => shell({ lang: t.lang, title: event.name, className: 'present', content: html`<main>
+<h1 dir="auto">${event.name}</h1>
+<div data-live>${!event.published ? html`<p class="waiting">${t('notPublished')}</p>`
+    : rows.length ? html`<ol>${rows.map((r) => html`<li class="${r.rank <= 3 ? `place-${r.rank}` : ''}">
+  <span class="rank">${r.rank}</span>
+  <span class="who"><strong dir="auto">${r.project.title}</strong><span dir="auto">${r.project.team}</span></span>
+  <b>${t.score(r.score)}</b></li>`)}</ol>` : html`<p class="waiting">${t('noScores')}</p>`}</div>
+</main>` });
+
 export const adminEvent = ({ t, event, criteria, judges, rows, ballots, locked, baseUrl, saved, error, settings = event }) => {
   const root = `/admin/e/${event.id}`;
   const toggle = (name, label, help) => html`<label class="check"><input type="checkbox" name="${name}" value="1" ${settings[name] ? html`checked` : ''}><span>${label}${help ? html`<small>${help}</small>` : ''}</span></label>`;
+  // After a form error, show what was typed rather than what is stored.
+  const deadline = settings !== event ? settings.deadline : event.deadline === null ? '' : localInput(event.deadline, event.timezone);
+  const chosen = settings.timezone || 'UTC';
   return html`
-<div class="title"><h1 dir="auto">${event.name}</h1><a class="button quiet" href="/e/${event.slug}">${t('publicPage')}</a></div>
+<div class="title"><h1 dir="auto">${event.name}</h1><span class="actions"><a class="button quiet" href="/e/${event.slug}/present">${t('presenter')}</a><a class="button quiet" href="/e/${event.slug}">${t('publicPage')}</a></span></div>
 ${notice(error, 'bad')}${saved ? notice(t('saved')) : ''}
 <div class="columns"><div>
 <section class="panel">
@@ -171,7 +199,11 @@ ${notice(error, 'bad')}${saved ? notice(t('saved')) : ''}
 <form method="post" action="${root}/settings" class="stack">
   ${field(t('eventName'), html`<input name="name" value="${settings.name}" required maxlength="100" dir="auto">`)}
   ${field(t('description'), html`<textarea name="description" rows="3" maxlength="2000" dir="auto">${settings.description}</textarea>`, t('optional'))}
-  ${toggle('submissions_open', t('submissionsOpen'))}${toggle('judging_open', t('judgingOpen'))}
+  ${toggle('submissions_open', t('submissionsOpen'))}
+  ${field(t('deadline'), html`<input type="datetime-local" name="deadline" value="${deadline}" dir="ltr">`, t('deadlineHelp'))}
+  ${field(t('timeZone'), html`<select name="timezone" dir="ltr">${(ZONES.includes(chosen) ? ZONES : [chosen, ...ZONES]).map((zone) => html`<option ${zone === chosen ? html`selected` : ''}>${zone}</option>`)}</select>`)}
+  ${deadlineNote(t, event)}
+  ${toggle('judging_open', t('judgingOpen'))}
   ${toggle('published', t('published'))}${toggle('adjust', t('adjust'), t('adjustHelp'))}
   <button>${t('save')}</button></form></section>
 <section class="panel"><h2>${t('criteria')}</h2><p class="muted">${t('weightHelp')}</p>
