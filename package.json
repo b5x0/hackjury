@@ -1,6 +1,6 @@
 {
   "name": "hackjury",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Self-hosted hackathon submissions, judging and leaderboard, with fair scoring.",
   "type": "module",
   "license": "MIT",
@@ -12,5 +12,7 @@
     "demo": "node --disable-warning=ExperimentalWarning scripts/demo.js",
     "test": "node --disable-warning=ExperimentalWarning --test"
   },
+  "homepage": "https://b5x0.github.io/hackjury/",
+  "repository": { "type": "git", "url": "git+https://github.com/b5x0/hackjury.git" },
   "keywords": ["hackathon", "judging", "leaderboard", "self-hosted"]
 }

@@ -2,16 +2,18 @@
 
 Run the judging of a hackathon from one small app you host yourself: teams submit projects, judges score from their phones, and the leaderboard updates live.
 
+**[Website](https://b5x0.github.io/hackjury/)** · **[Try the strict judge correction on your own scores](https://b5x0.github.io/hackjury/#simulator)** · **[Guide to fair judging](https://b5x0.github.io/hackjury/guide/)**
+
 ![The organizer page with a leaderboard and event settings](docs/organizer.jpg)
 
-- **No accounts for judges or teams.** Each judge gets a private link. Each team gets a private link to edit its project.
+- **No accounts for judges or teams.** Each judge gets a private link or a printed QR code. Each team gets a private link to edit its project.
 - **Deadline and projector view.** Submissions can close on their own, and a full-screen top 10 is ready for the closing ceremony.
 - **Fair scoring.** Criteria have clear weights, and you can correct for strict or generous judges.
 - **English, French and Arabic**, including right-to-left layout.
 - **Easy to host.** One Node process, one SQLite file, no npm dependencies.
 - **Yours.** Your event data stays on your server. Export the results to CSV at any time.
 
-> HackJury is new (0.2) and has not been used at a live event yet. Do a test run with your judges first, and please report what breaks.
+> HackJury is new (0.3) and has not been used at a live event yet. Do a test run with your judges first, and please report what breaks.
 
 ## Try it
 
@@ -43,7 +45,7 @@ docker logs hackjury   # shows the organizer password
 
 1. Create an event and set the criteria. They lock once the first score is in.
 2. Share the public page so teams can submit. In **Settings** you can set a submission deadline and its time zone. After it, teams can no longer submit or edit. Turning off "Teams can submit and edit projects" closes at once.
-3. Add your judges and send each one their link.
+3. Add your judges and send each one their link, or print their **QR codes**.
 4. If judges will not all see every project, open **Assign projects** and tick who scores what. A judge with nothing ticked sees every project.
 5. When judging ends, close scoring and make the leaderboard public. **Presenter view** shows the top 10 on a projector, and no results until the leaderboard is public.
 
@@ -67,7 +69,7 @@ Every score is first turned into a share of that criterion's maximum, then multi
 
 It cannot do magic. Judges need projects in common, so use **Assign projects** to have every project seen by at least two judges, and mix the pairs. The organizer page always shows the plain average too. Tell teams before the event if you plan to use the correction.
 
-The code is short and tested: [`src/scoring.js`](src/scoring.js).
+The code is short and tested: [`src/scoring.js`](src/scoring.js). You can [try it in your browser](https://b5x0.github.io/hackjury/#simulator) with your own scores, without installing anything.
 
 ## Good to know
 

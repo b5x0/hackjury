@@ -23,7 +23,7 @@
 <meta name="twitter:image" content="https://b5x0.github.io/hackjury/social-preview.png">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "HackJury", "url": "https://b5x0.github.io/hackjury/", "description": "Self-hosted hackathon submissions, judging and leaderboard, with optional correction for strict and generous judges.", "applicationCategory": "BusinessApplication", "operatingSystem": "Any system with Node.js 22.13 or newer", "softwareVersion": "0.2.0", "license": "https://github.com/b5x0/hackjury/blob/main/LICENSE", "downloadUrl": "https://github.com/b5x0/hackjury", "isAccessibleForFree": true, "inLanguage": ["en", "fr", "ar"], "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "HackJury", "url": "https://b5x0.github.io/hackjury/", "description": "Self-hosted hackathon submissions, judging and leaderboard, with optional correction for strict and generous judges.", "applicationCategory": "BusinessApplication", "operatingSystem": "Any system with Node.js 22.13 or newer", "softwareVersion": "0.3.0", "license": "https://github.com/b5x0/hackjury/blob/main/LICENSE", "downloadUrl": "https://github.com/b5x0/hackjury", "isAccessibleForFree": true, "inLanguage": ["en", "fr", "ar"], "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
 <script type="module" src="sim.js"></script>
 </head>
 <body>
@@ -121,10 +121,11 @@
 <section aria-labelledby="what-h">
   <h2 id="what-h">What the app does</h2>
   <ul class="facts">
-    <li><strong>No accounts for judges or teams.</strong> Each gets a private link. Anyone holding a judge link can score as that judge, so send it only to them.</li>
+    <li><strong>No accounts for judges or teams.</strong> Each gets a private link, and judges can scan a printed QR code. Anyone holding a judge link can score as that judge, so send it only to them.</li>
     <li><strong>Weighted criteria.</strong> You set the criteria, maximums and weights. They lock once the first score is in.</li>
     <li><strong>Assignments.</strong> Tick which judge scores which project, or let a judge see all of them.</li>
-    <li><strong>Live leaderboard and CSV export.</strong> Keep it private until you choose to publish it.</li>
+    <li><strong>Submission deadline.</strong> Teams see a countdown, and submissions close on time.</li>
+    <li><strong>Live leaderboard and CSV export.</strong> Keep it private until you choose to publish it, then put the top 10 on a projector.</li>
     <li><strong>English, French and Arabic,</strong> including right-to-left layout.</li>
     <li><strong>Small to host.</strong> One Node.js process, one SQLite file, no npm dependencies. Your data stays on your server.</li>
   </ul>
@@ -134,7 +135,7 @@
 cd hackjury
 npm run demo</code></pre>
   <p class="measure">That starts a sample event and prints links for the public page, a judge and the organizer. Nothing is saved. To run a real event, see the <a href="https://github.com/b5x0/hackjury#run-a-real-event">setup instructions</a>.</p>
-  <p class="notice measure">HackJury is new (version 0.2) and has not been used at a live event yet. Do a test run with your judges first, and keep a paper or spreadsheet fallback.</p>
+  <p class="notice measure">HackJury is new (version 0.3) and has not been used at a live event yet. Do a test run with your judges first, and keep a paper or spreadsheet fallback.</p>
 </section>
 </main>
 <footer><div class="wrap">HackJury is open source under the <a href="https://github.com/b5x0/hackjury/blob/main/LICENSE">MIT license</a>. It is new and has not been used at a live event yet. <a href="https://github.com/b5x0/hackjury/issues">Report a problem</a>. This site loads nothing from other servers and has no analytics.</div></footer>

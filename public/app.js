@@ -19,6 +19,13 @@ document.addEventListener('click', async (event) => {
   }
 });
 
+// Until a deadline is set, suggest this device's own time zone instead of UTC.
+const zone = document.querySelector('select[name=timezone]');
+if (zone && !document.querySelector('input[name=deadline]').defaultValue) {
+  const own = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if ([...zone.options].some((option) => option.value === own)) zone.value = own;
+}
+
 // Count down to the submission deadline. The server sends the time remaining,
 // so a wrong clock on this device does not matter.
 for (const countdown of document.querySelectorAll('[data-countdown]')) {
