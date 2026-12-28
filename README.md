@@ -10,7 +10,7 @@ Run the judging of a hackathon from one small app you host yourself: teams submi
 - **Easy to host.** One Node process, one SQLite file, no npm dependencies.
 - **Yours.** Your event data stays on your server. Export the results to CSV at any time.
 
-> HackJury is new (0.1) and has not been used at a live event yet. Do a test run with your judges first, and please report what breaks.
+> HackJury is new (0.2) and has not been used at a live event yet. Do a test run with your judges first, and please report what breaks.
 
 ## Try it
 

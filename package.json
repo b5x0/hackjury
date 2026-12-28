@@ -1,6 +1,6 @@
 {
   "name": "hackjury",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Self-hosted hackathon submissions, judging and leaderboard, with fair scoring.",
   "type": "module",
   "license": "MIT",
