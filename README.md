@@ -38,8 +38,7 @@ The first start prints an organizer password. Save it, then open http://localhos
 With Docker:
 
 ```bash
-docker build -t hackjury .
-docker run -d --name hackjury -p 3000:3000 -v hackjury:/data hackjury
+docker run -d --name hackjury -p 3000:3000 -v hackjury:/data ghcr.io/b5x0/hackjury:0.3
 docker logs hackjury   # shows the organizer password
 ```
 
