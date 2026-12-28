@@ -204,7 +204,9 @@ export function createApp({ db, passwordHash, baseUrl = '', trustProxy = false }
     ['GET', '/e/:/submit', (c, slug) => c.show(c.t('submit'), view.projectForm({ t: c.t, event: eventBySlug(slug) }))],
     ['POST', '/e/:/submit', (c, slug) => {
       const event = eventBySlug(slug);
-      if (!submissionsOpen(event)) fail(403, 'submissionsClosed');
+      if (!submissionsOpen(event)) {
+        return c.show(c.t('submit'), view.projectForm({ t: c.t, event, project: Object.fromEntries(c.form) }), 403);
+      }
       return c.tryForm(() => {
         const values = cleanProject(c.form);
         const count = db.get('SELECT count(*) AS n FROM projects WHERE event_id = ?', event.id).n;
@@ -224,7 +226,9 @@ export function createApp({ db, passwordHash, baseUrl = '', trustProxy = false }
     ['POST', '/p/:', (c, token) => {
       const project = db.get('SELECT * FROM projects WHERE token = ?', token) ?? fail(404);
       const event = eventById(project.event_id);
-      if (!submissionsOpen(event)) fail(403, 'submissionsClosed');
+      if (!submissionsOpen(event)) {
+        return c.show(project.title, view.projectForm({ t: c.t, event, project: Object.fromEntries(c.form), editing: true }), 403);
+      }
       return c.tryForm(() => {
         db.run('UPDATE projects SET title = ?, team = ?, members = ?, description = ?, repo_url = ?, demo_url = ? WHERE id = ?', ...cleanProject(c.form), project.id);
         return c.redirect(`/p/${token}?saved=1`);
@@ -454,3 +458,4 @@ async function readBody(req, limit) {
   }
   return Buffer.concat(chunks).toString('utf8');
 }
+
