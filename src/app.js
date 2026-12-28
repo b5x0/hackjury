@@ -3,11 +3,14 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { newToken } from './db.js';
 import { pickLang, LANGS, translator } from './i18n.js';
+import { qrPath } from './qr.js';
 import { ballotScore, rank } from './scoring.js';
 import * as view from './views.js';
 
 const SESSION_DAYS = 7;
 const BODY_LIMIT = 64 * 1024;
+const ADMIN_BODY_LIMIT = 2 * 1024 * 1024; // a big assignment grid is one large form
+const MAX_PROJECTS = 2000;
 const asset = (name, type) => ({ type, body: readFileSync(new URL(`../public/${name}`, import.meta.url)) });
 const ASSETS = {
   '/style.css': asset('style.css', 'text/css; charset=utf-8'),
@@ -25,7 +28,7 @@ class InvalidField extends Error {
 export function hashPassword(password, salt = randomBytes(16).toString('hex')) {
   return `${salt}:${scryptSync(password, salt, 32).toString('hex')}`;
 }
-function checkPassword(password, stored) {
+export function checkPassword(password, stored) {
   return timingSafeEqual(Buffer.from(hashPassword(password, stored.split(':')[0])), Buffer.from(stored));
 }
 
@@ -52,11 +55,27 @@ const cleanProject = (form) => [
   cleanUrl(form, 'repo_url', 'repo'), cleanUrl(form, 'demo_url', 'demo'),
 ];
 
-/** Quote for CSV, and stop spreadsheets from running text as a formula. */
+/** Allow each client `limit` hits per window. */
+function throttle(limit, windowMs) {
+  const hits = new Map();
+  const recent = (client) => (hits.get(client) ?? []).filter((at) => at > Date.now() - windowMs);
+  return {
+    full: (client) => recent(client).length >= limit,
+    hit(client) {
+      if (hits.size > 5000) for (const key of hits.keys()) if (!recent(key).length) hits.delete(key);
+      hits.set(client, [...recent(client), Date.now()]);
+    },
+  };
+}
+
+/**
+ * Quote for CSV, and stop spreadsheets from running text as a formula.
+ * Excel splits on ; in French and other locales, so guard the text after each one too.
+ */
 export function csvCell(value) {
   if (typeof value === 'number') return String(value);
   const text = String(value ?? '');
-  return `"${(/^[=+\-@\t\r]/.test(text) ? `'${text}` : text).replaceAll('"', '""')}"`;
+  return `"${text.replace(/(^|[;\n])(\s*[=+\-@\t\r])/g, "$1'$2").replaceAll('"', '""')}"`;
 }
 
 function slugify(name) {
@@ -66,11 +85,19 @@ function slugify(name) {
 }
 
 /**
- * @param {{db: ReturnType<import('./db.js').openDb>, passwordHash: string, baseUrl?: string}} options
+ * `trustProxy` reads the client address and scheme from X-Forwarded-*. Only turn it on
+ * behind a proxy, because anyone can send those headers.
+ * @param {{db: ReturnType<import('./db.js').openDb>, passwordHash: string, baseUrl?: string, trustProxy?: boolean}} options
  */
-export function createApp({ db, passwordHash, baseUrl = '' }) {
-  baseUrl = baseUrl.replace(/\/+$/, '');
-  let failedLogins = [];
+export function createApp({ db, passwordHash, baseUrl = '', trustProxy = false }) {
+  if (baseUrl) {
+    const url = URL.canParse(baseUrl) ? new URL(baseUrl) : null;
+    if (!['http:', 'https:'].includes(url?.protocol) || url.pathname !== '/') throw new Error('BASE_URL must look like https://jury.example.org');
+    baseUrl = url.origin;
+  }
+  const failedLogins = throttle(10, 60_000);
+  // Loose on purpose: a whole venue often shares one address.
+  const submissions = throttle(200, 600_000);
 
   const eventById = (id) => db.get('SELECT * FROM events WHERE id = ?', id) ?? fail(404);
   const eventBySlug = (slug) => db.get('SELECT * FROM events WHERE slug = ?', slug) ?? fail(404);
@@ -136,10 +163,9 @@ export function createApp({ db, passwordHash, baseUrl = '' }) {
     ['GET', '/login', (c) => (c.admin ? c.redirect('/admin') : c.show(c.t('login'), view.login({ t: c.t })))],
     ['POST', '/login', (c) => {
       const now = Date.now();
-      failedLogins = failedLogins.filter((at) => at > now - 60_000);
-      if (failedLogins.length >= 10) return c.show(c.t('login'), view.login({ t: c.t, error: c.t('tooMany') }), 429);
+      if (failedLogins.full(c.client)) return c.show(c.t('login'), view.login({ t: c.t, error: c.t('tooMany') }), 429);
       if (!checkPassword(c.form.get('password') ?? '', passwordHash)) {
-        failedLogins.push(now);
+        failedLogins.hit(c.client);
         return c.show(c.t('login'), view.login({ t: c.t, error: c.t('wrongPassword') }), 401);
       }
       const token = newToken();
@@ -164,8 +190,14 @@ export function createApp({ db, passwordHash, baseUrl = '' }) {
       const event = eventBySlug(slug);
       if (!event.submissions_open) fail(403);
       return c.tryForm(() => {
+        const values = cleanProject(c.form);
+        const count = db.get('SELECT count(*) AS n FROM projects WHERE event_id = ?', event.id).n;
+        if (submissions.full(c.client) || count >= MAX_PROJECTS) {
+          return c.show(c.t('submit'), view.projectForm({ t: c.t, event, project: Object.fromEntries(c.form), error: c.t('tooMany') }), 429);
+        }
+        submissions.hit(c.client);
         const token = newToken();
-        db.run('INSERT INTO projects (title, team, members, description, repo_url, demo_url, event_id, token) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', ...cleanProject(c.form), event.id, token);
+        db.run('INSERT INTO projects (title, team, members, description, repo_url, demo_url, event_id, token) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', ...values, event.id, token);
         return c.redirect(`/p/${token}?saved=1`);
       }, (error) => c.show(c.t('submit'), view.projectForm({ t: c.t, event, project: Object.fromEntries(c.form), error }), 400));
     }],
@@ -189,7 +221,7 @@ export function createApp({ db, passwordHash, baseUrl = '' }) {
       const event = eventById(judge.event_id);
       // Each judge starts at a different project, so the last ones are not always judged by tired people.
       const list = projectsFor(judge);
-      const start = list.length ? (judge.id * 7) % list.length : 0;
+      const start = list.length ? judge.id % list.length : 0;
       return c.show(event.name, view.judgeHome({ t: c.t, event, judge, projects: [...list.slice(start), ...list.slice(0, start)] }));
     }],
     ['GET', '/j/:/:', (c, token, projectId) => {
@@ -273,6 +305,15 @@ export function createApp({ db, passwordHash, baseUrl = '' }) {
           WHERE j.event_id = ? AND j.id = ? AND p.id = ?`, event.id, judgeId, projectId);
       }
     })), true],
+    ['GET', '/admin/e/:/links', (c, id) => {
+      const event = eventById(id);
+      const judges = db.all('SELECT * FROM judges WHERE event_id = ? AND disabled = 0 ORDER BY id', event.id);
+      const base = baseUrl || c.origin;
+      return c.show(c.t('qrCodes'), view.judgeLinks({
+        t: c.t, event, local: /^(localhost|127\.|\[::1\])/.test(new URL(base).hostname),
+        judges: judges.map((j) => ({ ...j, link: `${base}/j/${j.token}`, qr: qrPath(`${base}/j/${j.token}`) })),
+      }));
+    }, true],
     ['POST', '/admin/e/:/judges/:/toggle', change((c, event, id) => {
       db.run('UPDATE judges SET disabled = 1 - disabled WHERE id = ? AND event_id = ?', id, event.id);
     }), true],
@@ -306,10 +347,14 @@ export function createApp({ db, passwordHash, baseUrl = '' }) {
     const cookies = Object.fromEntries((req.headers.cookie ?? '').split(';').map((p) => p.trim().split('=')));
     const lang = pickLang(cookies.lang, req.headers['accept-language']);
     const t = translator(lang);
-    const origin = `http://${req.headers.host}`;
-    const secure = baseUrl.startsWith('https://') ? '; Secure' : '';
+    const forwarded = (name) => (trustProxy && req.headers[`x-forwarded-${name}`]?.split(',').pop().trim()) || '';
+    // A form error is shown at the form's own address, which cannot be opened directly.
+    const path = req.method === 'POST' ? url.pathname.replace(/^\/admin\/events$/, '/admin').replace(/^(\/admin\/e\/\d+)\/.*/, '$1') : url.pathname;
+    const https = baseUrl.startsWith('https://') || forwarded('proto') === 'https';
+    const origin = `${https ? 'https' : 'http'}://${req.headers.host}`;
+    const secure = https ? '; Secure' : '';
     const c = {
-      t, cookies, origin, query: url.searchParams, saved: url.searchParams.has('saved'),
+      t, cookies, origin, client: forwarded('for') || req.socket.remoteAddress, query: url.searchParams, saved: url.searchParams.has('saved'),
       admin: Boolean(cookies.session && db.get('SELECT 1 FROM sessions WHERE token = ? AND expires > ?', cookies.session, Date.now())),
       setCookies: [],
       headers: {
@@ -318,13 +363,14 @@ export function createApp({ db, passwordHash, baseUrl = '' }) {
         'referrer-policy': 'same-origin',
         'x-content-type-options': 'nosniff',
         'cache-control': 'no-store',
+        ...(https && { 'strict-transport-security': 'max-age=31536000' }),
       },
       cookie: (name, value, days) => c.setCookies.push(`${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${days * 86_400}${secure}`),
       send(status, type, body) {
         res.writeHead(status, { ...c.headers, 'content-type': type, ...(c.setCookies.length && { 'set-cookie': c.setCookies }) });
         res.end(body);
       },
-      show: (title, body, status = 200) => c.send(status, 'text/html; charset=utf-8', String(view.page({ t, lang, title, body, admin: c.admin, path: url.pathname }))),
+      show: (title, body, status = 200) => c.send(status, 'text/html; charset=utf-8', String(view.page({ t, lang, title, body, admin: c.admin, path }))),
       redirect(location) { c.headers.location = location; c.send(303, 'text/plain', ''); },
       problem: (error) => `${t('invalid')} ${t(error.key)}`,
       tryForm(action, onError) {
@@ -345,7 +391,7 @@ export function createApp({ db, passwordHash, baseUrl = '' }) {
         // Another website must not be able to post forms on someone's behalf.
         const from = req.headers.origin;
         if (from && (!URL.canParse(from) || new URL(from).host !== (baseUrl ? new URL(baseUrl).host : req.headers.host))) fail(403);
-        c.form = new URLSearchParams(await readBody(req));
+        c.form = new URLSearchParams(await readBody(req, c.admin ? ADMIN_BODY_LIMIT : BODY_LIMIT));
       }
       for (const route of routes) {
         const match = route.method === method && route.pattern.exec(url.pathname);
@@ -373,12 +419,12 @@ export function createApp({ db, passwordHash, baseUrl = '' }) {
 
 function fail(status) { throw new HttpError(status); }
 
-async function readBody(req) {
+async function readBody(req, limit) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > BODY_LIMIT) fail(413);
+    if (size > limit) fail(413);
     chunks.push(chunk);
   }
   return Buffer.concat(chunks).toString('utf8');

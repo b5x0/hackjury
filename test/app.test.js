@@ -5,7 +5,7 @@ import { openDb } from '../src/db.js';
 import { allText, LANGS } from '../src/i18n.js';
 
 const db = openDb(':memory:');
-const server = createApp({ db, passwordHash: hashPassword('secret') });
+const server = createApp({ db, passwordHash: hashPassword('secret'), trustProxy: true });
 let base;
 let session = '';
 
@@ -194,6 +194,34 @@ test('switching language never leaves the site', async () => {
   assert.match(await (await get('/', { headers: { 'accept-language': 'ar-TN,ar;q=0.9' } })).text(), /<html lang="ar" dir="rtl">/);
 });
 
+test('after a form error the language links still open a page', async () => {
+  const event = await makeEvent('Errors');
+  const root = `/admin/e/${event.id}`;
+  for (const [path, form] of [['/admin/events', { name: ' ' }], [`${root}/settings`, { name: ' ' }], [`${root}/delete`, { confirm: 'no' }]]) {
+    const res = await post(path, form, { admin: true });
+    assert.equal(res.status, 400, path);
+    const to = decodeURIComponent((await res.text()).match(/\/lang\/fr\?to=([^"]+)/)[1]);
+    assert.equal((await get(to, { admin: true })).status, 200, path);
+  }
+});
+
+test('a BASE_URL that would break links is refused at startup', () => {
+  for (const baseUrl of ['jury.example.org', 'localhost:3000', 'https://example.org/jury', 'ftp://example.org']) {
+    assert.throws(() => createApp({ db, passwordHash: '', baseUrl }), /BASE_URL/, baseUrl);
+  }
+  createApp({ db, passwordHash: '', baseUrl: 'https://jury.example.org/' });
+});
+
+test('QR codes are for organizers and skip disabled judges', async () => {
+  const event = await makeEvent('Codes');
+  const [amira, karim] = [await addJudge(event, 'Amira'), await addJudge(event, 'Karim')];
+  await post(`/admin/e/${event.id}/judges/${karim.id}/toggle`, {}, { admin: true });
+  assert.equal(where(await get(`/admin/e/${event.id}/links`)), '/login');
+  const page = await (await get(`/admin/e/${event.id}/links`, { admin: true })).text();
+  assert.ok(page.includes(`/j/${amira.token}`) && !page.includes(karim.token));
+  assert.equal(page.match(/<svg/g).length, 1);
+});
+
 test('deleting an event needs its exact name and removes everything', async () => {
   const event = await makeEvent('Gone');
   await submit(event);
@@ -209,6 +237,8 @@ test('oversized forms are refused', async () => {
 test('CSV cells cannot run as spreadsheet formulas', () => {
   assert.equal(csvCell('=1+1'), '"\'=1+1"');
   assert.equal(csvCell('say "hi"'), '"say ""hi"""');
+  assert.equal(csvCell('a;=1+1'), '"a;\'=1+1"', 'Excel splits on ; in some locales');
+  assert.equal(csvCell('well-made; a+b'), '"well-made; a+b"');
   assert.equal(csvCell(-5), '-5');
 });
 
@@ -219,7 +249,29 @@ test('every text exists in every language', () => {
   }
 });
 
-test('repeated wrong passwords are slowed down', async () => {
-  for (let i = 0; i < 10; i++) assert.equal((await post('/login', { password: 'no' })).status, 401);
-  assert.equal((await post('/login', { password: 'secret' })).status, 429);
+test('repeated wrong passwords are slowed down, only for that visitor', async () => {
+  const from = (ip) => ({ headers: { 'x-forwarded-for': `1.2.3.4, ${ip}` } });
+  for (let i = 0; i < 10; i++) assert.equal((await post('/login', { password: 'no' }, from('9.9.9.9'))).status, 401);
+  assert.equal((await post('/login', { password: 'secret' }, from('9.9.9.9'))).status, 429);
+  assert.equal((await post('/login', { password: 'secret' }, from('8.8.8.8'))).status, 303, 'others can still sign in');
+});
+
+test('a script cannot flood an event with projects', async () => {
+  const event = await makeEvent('Flood');
+  const headers = { 'x-forwarded-for': '7.7.7.7' };
+  const codes = [];
+  for (let i = 0; i < 201; i++) codes.push((await post(`/e/${event.slug}/submit`, project, { headers })).status);
+  assert.equal(codes.filter((code) => code === 303).length, 200);
+  assert.equal(codes.at(-1), 429);
+  await submit(event);
+});
+
+test('HTTPS behind a proxy gets secure cookies and links', async () => {
+  const event = await makeEvent('Secure');
+  await addJudge(event, 'Amira');
+  const headers = { 'x-forwarded-proto': 'https', cookie: session };
+  const res = await get(`/admin/e/${event.id}`, { headers });
+  assert.ok(res.headers.get('strict-transport-security'));
+  assert.match(await res.text(), /data-copy="https:/);
+  assert.match((await get('/lang/fr', { headers })).headers.get('set-cookie'), /; Secure/);
 });

@@ -68,6 +68,11 @@ summary { cursor: pointer; }
 .rows .off strong { text-decoration: line-through; color: var(--muted); }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .actions button { padding: 5px 10px; font-size: .9rem; }
+.codes { list-style: none; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+.codes li { display: grid; gap: 4px; padding: 20px; background: #fff; color: #17202e; border: 1px solid var(--line); border-radius: 12px; overflow-wrap: anywhere; break-inside: avoid; }
+.codes small { color: #566173; font-size: .72rem; }
+.codes strong { font-size: 1.2rem; }
+@media print { .top, .no-print { display: none; } body { background: #fff; } main { padding: 0; } }
 .grid { max-width: 100%; overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
 .grid table { border-collapse: collapse; }
 .grid th, .grid td { border-block-end: 1px solid var(--line); text-align: center; }

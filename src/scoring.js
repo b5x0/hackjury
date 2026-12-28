@@ -67,25 +67,26 @@ export function rank({ projects, criteria, ballots, adjust = false }) {
 
   const rows = projects.map((project) => {
     const list = byProject.get(project.id) ?? [];
+    const exact = list.length ? round2(mean(list.map((s) => s.score - (bias.get(s.judgeId) ?? 0)))) : -Infinity;
     return {
       project,
       judges: list.length,
       raw: list.length ? round2(mean(list.map((s) => s.score))) : null,
       // Correcting for a strict judge can push a near-perfect score past the scale.
-      score: list.length
-        ? Math.min(100, Math.max(0, round2(mean(list.map((s) => s.score - (bias.get(s.judgeId) ?? 0))))))
-        : null,
+      score: list.length ? Math.min(100, Math.max(0, exact)) : null,
+      exact,
       rank: null,
     };
   });
 
-  rows.sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || a.project.id - b.project.id);
+  // Order by the score before it was cut off at 0 or 100, or the best projects could tie by accident.
+  rows.sort((a, b) => (a.exact === b.exact ? a.project.id - b.project.id : b.exact - a.exact));
   rows.forEach((row, i) => {
-    if (row.score === null) return;
-    row.rank = i > 0 && rows[i - 1].score === row.score ? rows[i - 1].rank : i + 1;
+    if (row.score !== null) row.rank = i > 0 && rows[i - 1].exact === row.exact ? rows[i - 1].rank : i + 1;
   });
-  return rows;
+  return rows.map(({ exact, ...row }) => row);
 }
 
 const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
-const round2 = (n) => Math.round(n * 100) / 100;
+// The nudge keeps equal averages equal when floating point lands a hair either side of .005.
+const round2 = (n) => Math.round((n + 1e-9) * 100) / 100;

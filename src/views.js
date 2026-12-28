@@ -120,6 +120,15 @@ ${field(t('notes'), html`<textarea name="notes" rows="3" maxlength="2000" dir="a
 <button>${t('saveScore')}</button>
 </fieldset></form></div>`;
 
+export const judgeLinks = ({ t, event, judges, local }) => html`
+<div class="no-print"><a href="/admin/e/${event.id}">${t('back')}</a>
+<h1>${t('qrCodes')}</h1>
+<p class="muted">${t('qrHelp')}</p>
+${local ? notice(t('qrLocal'), 'bad') : ''}</div>
+<ul class="codes">${judges.map((j) => html`<li><strong dir="auto">${j.name}</strong><span dir="auto">${event.name}</span>
+<svg viewBox="0 0 ${j.qr.size} ${j.qr.size}" role="img" aria-label="${j.name}" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h${j.qr.size}v${j.qr.size}H0z"/><path fill="#000" d="${j.qr.path}"/></svg>
+<small dir="ltr">${j.link}</small></li>`)}</ul>`;
+
 export const assign = ({ t, event, judges, projects, assigned }) => html`
 <a href="/admin/e/${event.id}">${t('back')}</a>
 <h1>${t('assign')}</h1>
@@ -140,14 +149,14 @@ ${notice(error, 'bad')}${saved ? notice(t('saved')) : ''}
 <div class="columns"><div>
 <section class="panel">
   <div class="title"><h2>${t('leaderboard')}</h2><a href="${root}/scores.csv">${t('exportCsv')}</a></div>
-  <div data-live>${board({ t, rows, adjusted: event.adjust, detail: (r) => {
+  <div data-live="${root}">${board({ t, rows, adjusted: event.adjust, detail: (r) => {
     const own = ballots.filter((b) => b.project_id === r.project.id);
     return html`<details><summary>${t('judges')}: ${r.judges}</summary>
       ${own.map((b) => html`<p><bdi>${b.judge}</bdi>: <b>${b.score.toFixed(1)}</b>${b.notes ? html`<br><span class="prose" dir="auto">${b.notes}</span>` : ''}</p>`)}
       ${button(`${root}/projects/${r.project.id}/delete`, t('remove'), { confirm: t('removeProject'), kind: 'danger' })}</details>`;
   } })}</div>
 </section>
-<section class="panel"><div class="title"><h2>${t('judges')}</h2>${judges.length && rows.length ? html`<a href="${root}/assign">${t('assign')}</a>` : ''}</div><p class="muted">${t('judgeHelp')}</p>
+<section class="panel"><div class="title"><h2>${t('judges')}</h2>${judges.length && rows.length ? html`<a href="${root}/assign">${t('assign')}</a>` : ''}${judges.length ? html`<a href="${root}/links">${t('qrCodes')}</a>` : ''}</div><p class="muted">${t('judgeHelp')}</p>
 <ul class="rows">${judges.map((j) => html`<li class="${j.disabled ? 'off' : ''}"><span><strong dir="auto">${j.name}</strong> <small>${j.count} / ${j.total}</small></span>
   <span class="actions"><button type="button" class="quiet" data-copy="${baseUrl}/j/${j.token}" data-done="${t('copied')}">${t('copy')}</button>
   ${button(`${root}/judges/${j.id}/toggle`, j.disabled ? t('enable') : t('disable'))}

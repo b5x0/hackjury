@@ -53,9 +53,10 @@ docker logs hackjury   # shows the organizer password
 | `PORT` | `3000` | Port to listen on |
 | `DATA_DIR` | `./data` | Where the database is stored |
 | `BASE_URL` | none | Public address, such as `https://jury.example.org`. Set it when you use a domain or a proxy |
-| `ADMIN_PASSWORD` | generated | Organizer password. Set it to replace a lost one |
+| `ADMIN_PASSWORD` | generated | Organizer password. Set it to replace a lost one. It is remembered, and changing it signs everyone out |
+| `TRUST_PROXY` | none | Set to `1` behind a proxy such as Caddy, so sign-in limits apply per visitor. Leave it unset otherwise |
 
-On the internet, put HackJury behind a proxy that provides HTTPS, such as Caddy, and set `BASE_URL`. To back up, stop the app and copy the data folder.
+On the internet, put HackJury behind a proxy that provides HTTPS, such as Caddy, and set `BASE_URL` and `TRUST_PROXY=1`. To back up, stop the app and copy the data folder.
 
 ## How scoring works
 

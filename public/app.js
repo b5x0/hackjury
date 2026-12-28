@@ -25,7 +25,7 @@ if (document.querySelector('[data-live]')) {
     const live = document.querySelector('[data-live]');
     if (document.hidden || live.querySelector('details[open]')) return;
     try {
-      const response = await fetch(location.pathname);
+      const response = await fetch(live.dataset.live || location.pathname);
       if (!response.ok || response.redirected) return;
       const next = new DOMParser().parseFromString(await response.text(), 'text/html').querySelector('[data-live]');
       if (next && !live.querySelector('details[open]')) live.replaceWith(next);

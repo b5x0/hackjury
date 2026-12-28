@@ -61,3 +61,19 @@ test('adjusted scores stay between 0 and 100', () => {
   const rows = rank({ projects: [{ id: 1 }, { id: 2 }, { id: 3 }], criteria: one, ballots, adjust: true });
   assert.ok(rows.every((r) => r.score >= 0 && r.score <= 100));
 });
+
+test('equal averages share a rank despite floating point', () => {
+  const four = [1, 2, 3, 4].map((id) => ({ id, max: 10, weight: 1 }));
+  const marks = [[[4, 5, 0, 6], [5, 4, 10, 7], [9, 0, 6, 8], [4, 4, 9, 10]], [[0, 0, 7, 10], [3, 8, 8, 8], [9, 0, 10, 4], [7, 5, 2, 10]]];
+  const ballots = marks.flatMap((list, p) => list.map((m, judgeId) => ({ judgeId, projectId: p + 1, values: Object.fromEntries(m.map((v, i) => [i + 1, v])) })));
+  assert.deepEqual(rank({ projects: [{ id: 1 }, { id: 2 }], criteria: four, ballots }).map((r) => r.rank), [1, 1]);
+});
+
+test('projects past the top of the scale do not tie by accident', () => {
+  const ballot = (judgeId, projectId, value) => ({ judgeId, projectId, values: { 1: value } });
+  const rows = rank({
+    projects: [1, 2, 3, 4, 5, 6].map((id) => ({ id })), criteria: [{ id: 1, max: 100, weight: 1 }], adjust: true,
+    ballots: [ballot(1, 1, 98), ballot(1, 2, 100), ...[3, 4, 5, 6].flatMap((p) => [ballot(1, p, 30), ballot(2, p, 90)])],
+  });
+  assert.deepEqual(rows.slice(0, 2).map((r) => [r.project.id, r.score, r.rank]), [[2, 100, 1], [1, 100, 2]]);
+});
