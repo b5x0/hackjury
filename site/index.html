@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>HackJury: hackathon judging software with strict judge correction</title>
+<meta name="description" content="Free, self-hosted hackathon judging app. Try the score simulator: compare a plain average with strict judge correction on your own hackathon scoring sheet.">
+<link rel="canonical" href="https://b5x0.github.io/hackjury/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="HackJury">
+<meta property="og:title" content="HackJury: hackathon judging software with strict judge correction">
+<meta property="og:description" content="Free, self-hosted hackathon judging app. Try the score simulator: compare a plain average with strict judge correction on your own hackathon scoring sheet.">
+<meta property="og:url" content="https://b5x0.github.io/hackjury/">
+<meta property="og:image" content="https://b5x0.github.io/hackjury/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="HackJury: fair judging for hackathons. A leaderboard where LeakFinder is 2nd, 4th before correction.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="HackJury: hackathon judging software with strict judge correction">
+<meta name="twitter:description" content="Free, self-hosted hackathon judging app. Try the score simulator: compare a plain average with strict judge correction on your own hackathon scoring sheet.">
+<meta name="twitter:image" content="https://b5x0.github.io/hackjury/social-preview.png">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "HackJury", "url": "https://b5x0.github.io/hackjury/", "description": "Self-hosted hackathon submissions, judging and leaderboard, with optional correction for strict and generous judges.", "applicationCategory": "BusinessApplication", "operatingSystem": "Any system with Node.js 22.13 or newer", "softwareVersion": "0.2.0", "license": "https://github.com/b5x0/hackjury/blob/main/LICENSE", "downloadUrl": "https://github.com/b5x0/hackjury", "isAccessibleForFree": true, "inLanguage": ["en", "fr", "ar"], "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+<script type="module" src="sim.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap">
+  <a class="brand" href="./">HackJury</a>
+  <nav aria-label="Main">
+    <a href="./#simulator">Score simulator</a>
+    <a href="guide/">Judging guide</a>
+    <a href="https://github.com/b5x0/hackjury">Source on GitHub</a>
+  </nav>
+</div></header>
+<main id="main" class="wrap">
+<div class="hero">
+  <div>
+    <h1>Hackathon judging that corrects for the strict judge</h1>
+    <p class="lead">HackJury is open source hackathon judging software that you host yourself. Teams submit projects, judges score from their phones, and it can correct for judges who mark harder or softer than the rest.</p>
+    <div class="cta">
+      <a class="button" href="#simulator">Try it with your scores</a>
+      <a class="button quiet" href="https://github.com/b5x0/hackjury">Get the code</a>
+    </div>
+  </div>
+  <figure class="card">
+    <ol class="board">
+<li class="first"><span class="rank">1</span><span class="who"><bdi>BusWatch</bdi></span><span class="points">80.5</span></li>
+<li class="up"><span class="rank">2</span><span class="who"><bdi>LeakFinder</bdi><small>4th with a plain average, 70.0</small></span><span class="points">79.0</span></li>
+<li><span class="rank">3</span><span class="who"><bdi>مدرستي</bdi></span><span class="points">76.3</span></li>
+<li class="down"><span class="rank">4</span><span class="who"><bdi>Récolte</bdi><small>3rd with a plain average, 75.5</small></span><span class="points">71.0</span></li>
+    </ol>
+    <figcaption>Sample data. LeakFinder was scored only by the strictest of three judges.</figcaption>
+  </figure>
+</div>
+
+<section id="simulator" aria-labelledby="sim-h">
+  <h2 id="sim-h">Hackathon score simulator</h2>
+  <p class="measure">Each row is a project, each column a judge. Leave a cell blank if that judge did not score that project. The rankings update as you type, using the same <a href="https://github.com/b5x0/hackjury/blob/main/src/scoring.js">scoring code as the app</a>. Everything runs in your browser: <strong>nothing is uploaded</strong> or saved, and a reload starts over.</p>
+  <p id="fallback" class="notice">The simulator needs JavaScript and a recent browser (2024 or later). If this message stays, the example above shows what it computes.</p>
+  <div id="app" hidden>
+    <div class="tools">
+      <label for="max">Highest possible score <input id="max" type="number" min="1" max="1000" step="any" value="100"></label>
+      <button type="button" class="quiet" id="add-project">Add project</button>
+      <button type="button" class="quiet" id="add-judge">Add judge</button>
+      <button type="button" class="quiet" id="clear">Clear scores</button>
+      <button type="button" class="quiet" id="reset">Restore sample</button>
+    </div>
+    <div class="table-scroll" role="region" aria-label="Scores by project and judge" tabindex="0"><table id="grid"></table></div>
+    <p id="grid-error" class="status bad" role="alert"></p>
+
+    <p id="summary" role="status"></p>
+    <div id="warnings"></div>
+    <div class="boards">
+      <div><h3 id="plain-h">Plain average</h3><ol class="board card" id="plain" aria-labelledby="plain-h"></ol></div>
+      <div><h3 id="corr-h">With correction</h3><ol class="board card" id="corrected" aria-labelledby="corr-h"></ol></div>
+    </div>
+    <p class="measure">Results are out of 100, whatever scale you typed in. Equal scores share a place.</p>
+
+    <h3>Estimated strictness of each judge</h3>
+    <ul class="judges" id="judges"></ul>
+    <p class="measure">Points out of 100, relative to the other judges on the projects they share. With only a few scores this is a rough estimate, and it is deliberately pulled towards zero.</p>
+
+    <div class="tools">
+      <button type="button" id="copy">Copy results as CSV</button>
+      <span id="copied" role="status"></span>
+    </div>
+    <textarea id="csv-out" rows="8" readonly hidden aria-label="Results as CSV"></textarea>
+
+    <h3 id="paste-h">Use your own scoring sheet</h3>
+    <p class="measure">Copy the rows from your spreadsheet and paste them here, or choose a CSV file. First column: project name. Then one column per judge, with judge names in the first row. Use one total score per judge and project.</p>
+    <p><label for="paste">Pasted rows</label><br>
+      <textarea id="paste" rows="6" spellcheck="false" placeholder="Project,Amira,Karim,Sofia&#10;First project,8,6,&#10;Second project,,5,7"></textarea></p>
+    <div class="tools">
+      <label for="paste-max">Highest possible score <input id="paste-max" type="number" min="1" max="1000" step="any" value="100"></label>
+      <button type="button" id="load">Load these rows</button>
+      <label for="file">or a CSV file <input id="file" type="file" accept=".csv,.tsv,.txt,text/csv"></label>
+    </div>
+    <p id="load-status" class="status" role="status"></p>
+  </div>
+</section>
+
+<section aria-labelledby="strict-h">
+  <h2 id="strict-h">The strict judge problem</h2>
+  <div class="measure">
+    <p>Most hackathons cannot have every judge see every project. So two teams with equally good work can end up with different scores only because one drew a judge who rarely goes above 6 out of 10.</p>
+    <p>HackJury compares judges on the projects they scored in common, estimates how far each one sits above or below the others, and removes that difference. A judge who happened to see weak projects is not counted as strict, because the comparison is made project by project.</p>
+    <h3>What it cannot do</h3>
+    <ul>
+      <li>It needs judges with projects in common. Two groups that never overlap cannot be compared.</li>
+      <li>It corrects a judge who is higher or lower across the board. It does not fix favouritism, a conflict of interest, or a judge who only uses the middle of the scale.</li>
+      <li>With very few scores per judge the estimate is weak.</li>
+    </ul>
+    <p>It is optional, and the organizer page always shows the plain average too. If you plan to use it, tell teams before the event. The <a href="guide/">judging guide</a> covers how to assign judges so that it has something to work with.</p>
+  </div>
+</section>
+
+<section aria-labelledby="what-h">
+  <h2 id="what-h">What the app does</h2>
+  <ul class="facts">
+    <li><strong>No accounts for judges or teams.</strong> Each gets a private link. Anyone holding a judge link can score as that judge, so send it only to them.</li>
+    <li><strong>Weighted criteria.</strong> You set the criteria, maximums and weights. They lock once the first score is in.</li>
+    <li><strong>Assignments.</strong> Tick which judge scores which project, or let a judge see all of them.</li>
+    <li><strong>Live leaderboard and CSV export.</strong> Keep it private until you choose to publish it.</li>
+    <li><strong>English, French and Arabic,</strong> including right-to-left layout.</li>
+    <li><strong>Small to host.</strong> One Node.js process, one SQLite file, no npm dependencies. Your data stays on your server.</li>
+  </ul>
+  <h3>Try the whole app on your computer</h3>
+  <p>With <a href="https://nodejs.org">Node.js</a> 22.13 or newer:</p>
+  <pre tabindex="0"><code>git clone https://github.com/b5x0/hackjury.git
+cd hackjury
+npm run demo</code></pre>
+  <p class="measure">That starts a sample event and prints links for the public page, a judge and the organizer. Nothing is saved. To run a real event, see the <a href="https://github.com/b5x0/hackjury#run-a-real-event">setup instructions</a>.</p>
+  <p class="notice measure">HackJury is new (version 0.2) and has not been used at a live event yet. Do a test run with your judges first, and keep a paper or spreadsheet fallback.</p>
+</section>
+</main>
+<footer><div class="wrap">HackJury is open source under the <a href="https://github.com/b5x0/hackjury/blob/main/LICENSE">MIT license</a>. It is new and has not been used at a live event yet. <a href="https://github.com/b5x0/hackjury/issues">Report a problem</a>. This site loads nothing from other servers and has no analytics.</div></footer>
+</body>
+</html>

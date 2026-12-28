@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>How to judge a hackathon fairly: criteria, scoring sheet, checklist</title>
+<meta name="description" content="A practical hackathon judging guide: criteria and weights, judges per project, strict judges, ties, conflicts of interest, a printable scoring sheet and a day-of checklist.">
+<link rel="canonical" href="https://b5x0.github.io/hackjury/guide/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="HackJury">
+<meta property="og:title" content="How to judge a hackathon fairly: criteria, scoring sheet, checklist">
+<meta property="og:description" content="A practical hackathon judging guide: criteria and weights, judges per project, strict judges, ties, conflicts of interest, a printable scoring sheet and a day-of checklist.">
+<meta property="og:url" content="https://b5x0.github.io/hackjury/guide/">
+<meta property="og:image" content="https://b5x0.github.io/hackjury/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="HackJury: fair judging for hackathons. A leaderboard where LeakFinder is 2nd, 4th before correction.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="How to judge a hackathon fairly: criteria, scoring sheet, checklist">
+<meta name="twitter:description" content="A practical hackathon judging guide: criteria and weights, judges per project, strict judges, ties, conflicts of interest, a printable scoring sheet and a day-of checklist.">
+<meta name="twitter:image" content="https://b5x0.github.io/hackjury/social-preview.png">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap">
+  <a class="brand" href="../">HackJury</a>
+  <nav aria-label="Main">
+    <a href="../#simulator">Score simulator</a>
+    <a href="../guide/" aria-current="page">Judging guide</a>
+    <a href="https://github.com/b5x0/hackjury">Source on GitHub</a>
+  </nav>
+</div></header>
+<main id="main" class="wrap">
+<article>
+<h1>How to judge a hackathon fairly</h1>
+<p class="lead">A practical guide for organizers. It works with paper, a spreadsheet or any judging tool.</p>
+<nav aria-label="On this page"><ol class="toc">
+<li><a href="#criteria">Criteria and weights</a></li>
+<li><a href="#how-many">How many judges per project</a></li>
+<li><a href="#overlap">Overlapping judges</a></li>
+<li><a href="#strict">Strict and generous judges</a></li>
+<li><a href="#ties">Ties</a></li>
+<li><a href="#conflicts">Conflicts of interest</a></li>
+<li><a href="#sheet">A scoring sheet you can print</a></li>
+<li><a href="#checklist">Day-of checklist</a></li>
+</ol></nav>
+
+<h2 id="criteria">Criteria and weights</h2>
+<p>Pick three to five criteria. With more, judges tend to give each project much the same mark on all of them, and each extra line takes time away from the demo.</p>
+<ul>
+<li>Write one sentence per criterion saying what you are looking for. "Technical work: what the team built during the event, and how much of it runs."</li>
+<li>Say what the ends of the scale mean. For 1 to 10: 1 is "not there", 5 is "works, with clear gaps", 10 is "nothing you would ask them to fix for this event".</li>
+<li>Set importance with weights, not with different maximums. Scale each score to its maximum first, then weight it: <code>total = sum(score / max * weight) / sum(weights) * 100</code>.</li>
+<li>Publish criteria and weights before hacking starts, and do not change them once scoring has begun.</li>
+</ul>
+
+<h2 id="how-many">How many judges per project</h2>
+<p>Start from the time you have. Count the scoring slots:</p>
+<pre tabindex="0"><code>slots         = projects x judges per project
+per judge     = slots / judges, rounded up
+judging time  = per judge x minutes per project</code></pre>
+<p>Minutes per project must include the demo, questions, writing the score and walking to the next table.</p>
+<p>Example: 30 projects, 3 judges each, is 90 slots. With 8 judges that is 11.25, so some judges see 12. At 8 minutes a project, judging takes 12 x 8 = 96 minutes.</p>
+<p>The same event in a 60 minute window: each judge fits 60 / 8 = 7 projects (rounding down), so you need 90 / 7 = 12.9, which means 13 judges. If you cannot find them, shorten the slot or judge in two rounds. Think twice before cutting to one judge per project: that team's result then rests on one person.</p>
+<p>Two judges per project is a workable minimum. Three lets one unusual score be outvoted. Keep a few minutes spare, because demos overrun.</p>
+
+<h2 id="overlap">Overlapping judges</h2>
+<p>If judges see different projects, make their sets overlap, and mix who is paired with whom. A fixed pair of judges who always walk together tells you nothing about how they compare with the next pair.</p>
+<p>One simple method: number the projects and judges. For 3 judges per project and 8 judges, give project 1 judges 1, 2 and 4, project 2 judges 2, 3 and 5, and keep shifting by one, wrapping around after 8. Everyone is linked to everyone through shared projects, and the load stays even. Then fix any conflicts of interest by swapping.</p>
+<p>Check before the event that you cannot split the judges into two groups with no project in common. If you can, scores from one group cannot be compared with scores from the other.</p>
+
+<h2 id="strict">Strict and generous judges</h2>
+<p>Some judges treat 7 as excellent, others as disappointing. If everyone sees every project, this mostly cancels out. If they do not, it can decide the winner.</p>
+<ul>
+<li><strong>Calibrate first.</strong> Have all judges score the same one or two examples, a past project or a short mock demo, then talk about the differences before the real round.</li>
+<li><strong>Look at each judge's average</strong> afterwards. A low average is a hint, not proof: that judge may simply have seen weaker projects.</li>
+<li><strong>Compare on shared projects.</strong> Look at how a judge's scores differ from other judges' scores for the same projects. That separates the judge from the projects.</li>
+<li><strong>Decide in advance</strong> whether you will adjust scores, tell teams, and keep the unadjusted numbers.</li>
+</ul>
+<p>To see the effect on your own numbers, paste your sheet into the <a href="../#simulator">score simulator</a>.</p>
+
+<h2 id="ties">Ties</h2>
+<p>Write the tie rule down before judging. Common choices, applied in order:</p>
+<ol>
+<li>The higher score on the criterion you named as most important.</li>
+<li>A short deliberation by judges who saw both projects and have no conflict with either.</li>
+<li>Share the place and split or duplicate the prize.</li>
+</ol>
+<p>Close totals are within the noise of human scoring even when they are not exactly equal. For prize places, it is reasonable to have judges discuss the top few, as long as you announced that there will be a deliberation. HackJury gives equal scores the same rank and leaves the tie-break to you.</p>
+
+<h2 id="conflicts">Conflicts of interest</h2>
+<ul>
+<li>Ask every judge, before assignments, which teams they know: coworkers, students, friends, family, teams they mentored during the event, and their own company's products.</li>
+<li>A judge with a conflict does not score that project and leaves the room when it is discussed. Leave the cell blank, not zero.</li>
+<li>Do not let sponsors' judges decide the overall prize for projects built on their own product.</li>
+<li>Note who stepped aside, so you can explain it if asked.</li>
+</ul>
+
+<h2 id="sheet">A scoring sheet you can print</h2>
+<p>A simple hackathon scoring sheet, one per judge and project. Change the criteria and weights to fit your event, then print this page or copy the table.</p>
+<p>Project: ______________ &nbsp; Judge: ______________</p>
+<div class="table-scroll"><table class="sheet">
+<thead><tr><th scope="col">Criterion</th><th scope="col">Weight</th><th scope="col">Score (1 to 10)</th><th scope="col">Note for the team</th></tr></thead>
+<tbody>
+<tr><th scope="row">Problem and usefulness</th><td>30%</td><td></td><td></td></tr>
+<tr><th scope="row">Technical work</th><td>30%</td><td></td><td></td></tr>
+<tr><th scope="row">Design and ease of use</th><td>20%</td><td></td><td></td></tr>
+<tr><th scope="row">Demo and explanation</th><td>20%</td><td></td><td></td></tr>
+</tbody></table></div>
+<p>Total out of 100 = 3 x problem + 3 x technical + 2 x design + 2 x demo.</p>
+
+<h2 id="checklist">Day-of checklist</h2>
+<h3>Before the event</h3>
+<ul class="checklist">
+<li><input type="checkbox" id="c1"><label for="c1">Criteria, weights, tie rule and prizes are written and published.</label></li>
+<li><input type="checkbox" id="c2"><label for="c2">Judges are confirmed, with one spare.</label></li>
+<li><input type="checkbox" id="c3"><label for="c3">Conflicts are collected and assignments made.</label></li>
+<li><input type="checkbox" id="c4"><label for="c4">The scoring tool or sheet has been tried on the devices judges will use.</label></li>
+<li><input type="checkbox" id="c5"><label for="c5">There is a paper fallback if the network fails.</label></li>
+</ul>
+<h3>Before judging starts</h3>
+<ul class="checklist">
+<li><input type="checkbox" id="c6"><label for="c6">The submission deadline has passed and the project list is final.</label></li>
+<li><input type="checkbox" id="c7"><label for="c7">Teams know their slot and table.</label></li>
+<li><input type="checkbox" id="c8"><label for="c8">Judges have been briefed and have scored a calibration example.</label></li>
+<li><input type="checkbox" id="c9"><label for="c9">Each judge has their list and their link or sheets.</label></li>
+<li><input type="checkbox" id="c10"><label for="c10">Someone is keeping time and can reassign projects if a judge is missing.</label></li>
+</ul>
+<h3>Before announcing</h3>
+<ul class="checklist">
+<li><input type="checkbox" id="c11"><label for="c11">Every project has the number of scores you planned.</label></li>
+<li><input type="checkbox" id="c12"><label for="c12">Blank scores are blank, not zero.</label></li>
+<li><input type="checkbox" id="c13"><label for="c13">Outliers and typing mistakes are checked with the judge who made them.</label></li>
+<li><input type="checkbox" id="c14"><label for="c14">Ties are resolved by the published rule.</label></li>
+<li><input type="checkbox" id="c15"><label for="c15">A second person has checked the final ranking.</label></li>
+<li><input type="checkbox" id="c16"><label for="c16">You have saved a copy of the raw scores.</label></li>
+</ul>
+</article>
+</main>
+<footer><div class="wrap">HackJury is open source under the <a href="https://github.com/b5x0/hackjury/blob/main/LICENSE">MIT license</a>. It is new and has not been used at a live event yet. <a href="https://github.com/b5x0/hackjury/issues">Report a problem</a>. This site loads nothing from other servers and has no analytics.</div></footer>
+</body>
+</html>
