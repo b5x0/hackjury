@@ -1,0 +1,10 @@
+name: I used HackJury at an event
+description: Tell us how it went, good or bad
+labels: [feedback]
+body:
+  - type: textarea
+    attributes: { label: How did it go?, description: How many teams and judges, what worked, and what got in the way. }
+    validations: { required: true }
+  - type: dropdown
+    attributes: { label: May we mention your event in the README?, options: ["Yes", "No"] }
+    validations: { required: true }

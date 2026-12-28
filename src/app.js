@@ -18,11 +18,11 @@ const ASSETS = {
 };
 
 class HttpError extends Error {
-  constructor(status) { super(`HTTP ${status}`); this.status = status; }
+  constructor(status, key) { super(`HTTP ${status}`); this.status = status; this.key = key; }
 }
-/** Bad form input. `key` names the text of the field that is wrong. */
+/** Bad form input. `label` is the text key of the field that is wrong, or { text } for one the organizer named. */
 class InvalidField extends Error {
-  constructor(key) { super(key); this.key = key; }
+  constructor(input, label) { super(input); this.input = input; this.label = label; }
 }
 
 export function hashPassword(password, salt = randomBytes(16).toString('hex')) {
@@ -34,19 +34,19 @@ export function checkPassword(password, stored) {
 
 const cleanText = (form, name, label, max, required = true) => {
   const value = (form.get(name) ?? '').replaceAll('\r\n', '\n').trim();
-  if ((required && !value) || value.length > max) throw new InvalidField(label);
+  if ((required && !value) || value.length > max) throw new InvalidField(name, label);
   return value;
 };
 const cleanUrl = (form, name, label) => {
   const value = cleanText(form, name, label, 500, false);
   // Only web links: a javascript: link here would run in a judge's browser.
-  if (value && (!URL.canParse(value) || !['http:', 'https:'].includes(new URL(value).protocol))) throw new InvalidField(label);
+  if (value && (!URL.canParse(value) || !['http:', 'https:'].includes(new URL(value).protocol))) throw new InvalidField(name, label);
   return value;
 };
 const cleanNumber = (form, name, label, min, max, whole = false) => {
   const raw = form.get(name)?.trim();
   const value = raw ? Number(raw) : NaN;
-  if (!(value >= min && value <= max) || (whole && !Number.isInteger(value))) throw new InvalidField(label);
+  if (!(value >= min && value <= max) || (whole && !Number.isInteger(value))) throw new InvalidField(name, label);
   return value;
 };
 const cleanProject = (form) => [
@@ -122,26 +122,26 @@ export function createApp({ db, passwordHash, baseUrl = '', trustProxy = false }
     return { criteria, ballots, rows: rank({ projects, criteria, ballots, adjust: Boolean(event.adjust) }) };
   }
 
-  function showAdminEvent(c, event, error) {
+  function showAdminEvent(c, event, error, settings) {
     const { criteria, ballots, rows } = results(event);
     const judges = db.all('SELECT * FROM judges WHERE event_id = ? ORDER BY id', event.id).map((j) => {
       const list = projectsFor(j);
       return { ...j, total: list.length, count: list.filter((p) => p.scored).length };
     });
     return c.show(event.name, view.adminEvent({
-      t: c.t, event, criteria, judges, rows, error,
+      t: c.t, event, criteria, judges, rows, error, settings,
       ballots: ballots.map((b) => ({ ...b, score: ballotScore(criteria, b.values) })),
       locked: ballots.length > 0, saved: c.saved, baseUrl: baseUrl || c.origin,
     }), error ? 400 : 200);
   }
 
   /** Run an organizer change, then return to the event page. */
-  const change = (fn) => (c, id, childId) => {
+  const change = (fn, typed = () => undefined) => (c, id, childId) => {
     const event = eventById(id);
     try {
       fn(c, event, childId);
     } catch (error) {
-      if (error instanceof InvalidField) return showAdminEvent(c, event, c.problem(error));
+      if (error instanceof InvalidField) return showAdminEvent(c, event, c.problem(error), typed(c));
       throw error;
     }
     return c.redirect(`/admin/e/${id}?saved=1`);
@@ -188,7 +188,7 @@ export function createApp({ db, passwordHash, baseUrl = '', trustProxy = false }
     ['GET', '/e/:/submit', (c, slug) => c.show(c.t('submit'), view.projectForm({ t: c.t, event: eventBySlug(slug) }))],
     ['POST', '/e/:/submit', (c, slug) => {
       const event = eventBySlug(slug);
-      if (!event.submissions_open) fail(403);
+      if (!event.submissions_open) fail(403, 'submissionsClosed');
       return c.tryForm(() => {
         const values = cleanProject(c.form);
         const count = db.get('SELECT count(*) AS n FROM projects WHERE event_id = ?', event.id).n;
@@ -208,7 +208,7 @@ export function createApp({ db, passwordHash, baseUrl = '', trustProxy = false }
     ['POST', '/p/:', (c, token) => {
       const project = db.get('SELECT * FROM projects WHERE token = ?', token) ?? fail(404);
       const event = eventById(project.event_id);
-      if (!event.submissions_open) fail(403);
+      if (!event.submissions_open) fail(403, 'submissionsClosed');
       return c.tryForm(() => {
         db.run('UPDATE projects SET title = ?, team = ?, members = ?, description = ?, repo_url = ?, demo_url = ? WHERE id = ?', ...cleanProject(c.form), project.id);
         return c.redirect(`/p/${token}?saved=1`);
@@ -231,10 +231,10 @@ export function createApp({ db, passwordHash, baseUrl = '', trustProxy = false }
     }],
     ['POST', '/j/:/:', (c, token, projectId) => {
       const { judge, event, project } = judging(token, projectId);
-      if (!event.judging_open) fail(403);
+      if (!event.judging_open) fail(403, 'judgingClosed');
       const criteria = criteriaOf(event);
       return c.tryForm(() => {
-        const values = Object.fromEntries(criteria.map((k) => [k.id, cleanNumber(c.form, `c${k.id}`, 'score', 0, k.max, true)]));
+        const values = Object.fromEntries(criteria.map((k) => [k.id, cleanNumber(c.form, `c${k.id}`, { text: k.name }, 0, k.max, true)]));
         db.run('INSERT INTO ballots VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET scores = excluded.scores, notes = excluded.notes', judge.id, project.id, JSON.stringify(values), cleanText(c.form, 'notes', 'notes', 2000, false));
         return c.redirect(`/j/${token}`);
       }, (error) => {
@@ -275,7 +275,7 @@ export function createApp({ db, passwordHash, baseUrl = '', trustProxy = false }
       const flags = ['submissions_open', 'judging_open', 'published', 'adjust'].map((k) => (c.form.get(k) === '1' ? 1 : 0));
       db.run('UPDATE events SET name = ?, description = ?, submissions_open = ?, judging_open = ?, published = ?, adjust = ? WHERE id = ?',
         cleanText(c.form, 'name', 'eventName', 100), cleanText(c.form, 'description', 'description', 2000, false), ...flags, event.id);
-    }), true],
+    }, (c) => Object.fromEntries(c.form)), true],
     ['POST', '/admin/e/:/criteria', change((c, event) => {
       assertUnlocked(event);
       db.run('INSERT INTO criteria (event_id, name, max, weight) VALUES (?, ?, ?, ?)', event.id, cleanText(c.form, 'name', 'criterion', 100),
@@ -334,7 +334,7 @@ export function createApp({ db, passwordHash, baseUrl = '', trustProxy = false }
   function showAdminHome(c, error) {
     const events = db.all(`SELECT e.*, (SELECT count(*) FROM projects WHERE event_id = e.id) AS projects,
       (SELECT count(*) FROM judges WHERE event_id = e.id) AS judges FROM events e ORDER BY id DESC`);
-    return c.show(c.t('events'), view.adminHome({ t: c.t, events, error }), error ? 400 : 200);
+    return c.show(c.t('events'), view.adminHome({ t: c.t, events, error, typed: error && Object.fromEntries(c.form) }), error ? 400 : 200);
   }
   function judging(token, projectId) {
     const judge = judgeByToken(token);
@@ -370,9 +370,18 @@ export function createApp({ db, passwordHash, baseUrl = '', trustProxy = false }
         res.writeHead(status, { ...c.headers, 'content-type': type, ...(c.setCookies.length && { 'set-cookie': c.setCookies }) });
         res.end(body);
       },
-      show: (title, body, status = 200) => c.send(status, 'text/html; charset=utf-8', String(view.page({ t, lang, title, body, admin: c.admin, path }))),
+      show(title, body, status = 200) {
+        const page = String(view.page({ t, lang, title, body, admin: c.admin, path }));
+        // Point to the field that was wrong. User text cannot match, because its quotes are escaped.
+        const input = `name="${c.invalid}"`;
+        const clear = c.invalid && (page.split(input).length === 2 || page.includes(`type="radio" ${input}`));
+        c.send(status, 'text/html; charset=utf-8', clear ? page.replace(input, `${input} aria-invalid="true" aria-describedby="problem" autofocus`) : page);
+      },
       redirect(location) { c.headers.location = location; c.send(303, 'text/plain', ''); },
-      problem: (error) => `${t('invalid')} ${t(error.key)}`,
+      problem(error) {
+        c.invalid = error.input;
+        return `${t('invalid')} ${error.label.text ?? t(error.label)}`;
+      },
       tryForm(action, onError) {
         try { return action(); } catch (error) {
           if (error instanceof InvalidField) return onError(c.problem(error));
@@ -403,7 +412,7 @@ export function createApp({ db, passwordHash, baseUrl = '', trustProxy = false }
     } catch (error) {
       const status = error instanceof HttpError ? error.status : 500;
       if (status === 500) console.error(error);
-      const text = t(status === 404 ? 'notFound' : 'error');
+      const text = t(error.key ?? (status === 404 ? 'notFound' : 'error'));
       return c.show(text, view.message(text), status);
     }
   }
@@ -417,7 +426,7 @@ export function createApp({ db, passwordHash, baseUrl = '', trustProxy = false }
   });
 }
 
-function fail(status) { throw new HttpError(status); }
+function fail(status, key) { throw new HttpError(status, key); }
 
 async function readBody(req, limit) {
   const chunks = [];

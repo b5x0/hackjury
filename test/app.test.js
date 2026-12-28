@@ -86,7 +86,9 @@ test('closing submissions or judging is enforced by the server', async () => {
   const p = await submit(event);
   const judge = await addJudge(event, 'Sami');
   await post(`/admin/e/${event.id}/settings`, { name: event.name }, { admin: true });
-  assert.equal((await post(`/e/${event.slug}/submit`, project)).status, 403);
+  const late = await post(`/e/${event.slug}/submit`, project);
+  assert.equal(late.status, 403);
+  assert.match(await late.text(), /Submissions are closed/);
   assert.equal((await post(`/p/${p.token}`, { ...project, title: 'Late' })).status, 403);
   assert.equal((await post(`/j/${judge.token}/${p.id}`, marks(event, 5))).status, 403);
   await post(`/admin/e/${event.id}/settings`, { name: event.name, ...open }, { admin: true });
@@ -205,6 +207,25 @@ test('after a form error the language links still open a page', async () => {
   }
 });
 
+test('a form error names the field and keeps what was typed', async () => {
+  const event = await makeEvent('Typed');
+  const home = await (await post('/admin/events', { name: ' ', description: 'long text' }, { admin: true })).text();
+  assert.match(home, /name="name" aria-invalid="true" aria-describedby="problem"/);
+  assert.match(home, /id="problem"/);
+  assert.ok(home.includes('long text'));
+  const settings = await (await post(`/admin/e/${event.id}/settings`, { name: ' ', description: 'new words', published: '1' }, { admin: true })).text();
+  assert.ok(settings.includes('new words'));
+  assert.match(settings, /name="published" value="1" checked/);
+  assert.ok(!/name="judging_open" value="1" checked/.test(settings));
+  assert.equal(db.get('SELECT published FROM events WHERE id = ?', event.id).published, 0);
+
+  const p = await submit(event);
+  const judge = await addJudge(event, 'Sami');
+  const page = await (await post(`/j/${judge.token}/${p.id}`, { ...marks(event, 5), [`c${criteria(event)[1].id}`]: '' })).text();
+  assert.match(page, /Technical work<\/p>/, 'says which criterion');
+  assert.equal(page.match(/aria-invalid/g).length, 1);
+});
+
 test('a BASE_URL that would break links is refused at startup', () => {
   for (const baseUrl of ['jury.example.org', 'localhost:3000', 'https://example.org/jury', 'ftp://example.org']) {
     assert.throws(() => createApp({ db, passwordHash: '', baseUrl }), /BASE_URL/, baseUrl);
@@ -272,6 +293,6 @@ test('HTTPS behind a proxy gets secure cookies and links', async () => {
   const headers = { 'x-forwarded-proto': 'https', cookie: session };
   const res = await get(`/admin/e/${event.id}`, { headers });
   assert.ok(res.headers.get('strict-transport-security'));
-  assert.match(await res.text(), /data-copy="https:/);
+  assert.match(await res.text(), /href="https:[^"]+" data-copy/);
   assert.match((await get('/lang/fr', { headers })).headers.get('set-cookie'), /; Secure/);
 });
