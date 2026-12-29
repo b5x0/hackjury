@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.1 (2026-12-29)
+
+**New**
+- The assign page shows how many judges each project has.
+
+**Fixed**
+- If submissions close while a team is typing, the page keeps their text so they can copy it. Nothing is saved after the deadline.
+
+Both changes were contributed by [@chiragdhunna](https://github.com/chiragdhunna). Thank you!
+
 ## 0.3.0 (2026-12-28)
 
 **New**
