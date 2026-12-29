@@ -180,6 +180,26 @@ test('assigning needs a login and cannot touch another event', async () => {
   assert.equal(db.get('SELECT count(*) AS n FROM assignments WHERE judge_id = ?', judge.id).n, 1);
 });
 
+test('assignment grid counts enabled judges who can score each project', async () => {
+  const event = await makeEvent('Assignment coverage');
+  const [a, b] = [await submit(event, { title: 'Coverage Alpha' }), await submit(event, { title: 'Coverage Beta' })];
+  const specific = await addJudge(event, 'Specific');
+  await addJudge(event, 'All');
+  const disabledSpecific = await addJudge(event, 'Disabled specific');
+  const disabledAll = await addJudge(event, 'Disabled all');
+  await post(`/admin/e/${event.id}/assign`, [['a', `${specific.id}-${a.id}`], ['a', `${disabledSpecific.id}-${b.id}`]], { admin: true });
+  for (const j of [disabledSpecific, disabledAll]) {
+    await post(`/admin/e/${event.id}/judges/${j.id}/toggle`, {}, { admin: true });
+  }
+  const grid = await (await get(`/admin/e/${event.id}/assign`, { admin: true })).text();
+  assert.match(grid, /<th scope="col">Assigned judges<\/th>/);
+  assert.match(grid, /<bdi>Coverage Alpha<\/bdi><\/th>[^\n]*<td>2<\/td><\/tr>/);
+  assert.match(grid, /<bdi>Coverage Beta<\/bdi><\/th>[^\n]*<td>1<\/td><\/tr>/);
+  await post(`/admin/e/${event.id}/assign`, {}, { admin: true });
+  const cleared = await (await get(`/admin/e/${event.id}/assign`, { admin: true })).text();
+  assert.match(cleared, /<bdi>Coverage Beta<\/bdi><\/th>[^\n]*<td>2<\/td><\/tr>/);
+});
+
 test('bad scores are rejected and nothing is saved', async () => {
   const event = await makeEvent('Scores');
   const p = await submit(event);
