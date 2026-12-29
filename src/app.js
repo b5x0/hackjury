@@ -59,6 +59,8 @@ const cleanDeadline = (form) => {
   if (local && deadline === null) throw new InvalidField('deadline', 'deadline');
   return [deadline, zone];
 };
+// Also accept the field name used by previously rendered single-judge forms.
+const judgeNamesFrom = (form) => form.get('judge_names') ?? form.get('name') ?? '';
 const cleanProject = (form) => [
   cleanText(form, 'title', 'title', 100), cleanText(form, 'team', 'team', 100),
   cleanText(form, 'members', 'members', 300, false), cleanText(form, 'description', 'what', 3000),
@@ -132,14 +134,14 @@ export function createApp({ db, passwordHash, baseUrl = '', trustProxy = false }
     return { criteria, ballots, rows: rank({ projects, criteria, ballots, adjust: Boolean(event.adjust) }) };
   }
 
-  function showAdminEvent(c, event, error, settings) {
+  function showAdminEvent(c, event, error, { settings, judgeNames } = {}) {
     const { criteria, ballots, rows } = results(event);
     const judges = db.all('SELECT * FROM judges WHERE event_id = ? ORDER BY id', event.id).map((j) => {
       const list = projectsFor(j);
       return { ...j, total: list.length, count: list.filter((p) => p.scored).length };
     });
     return c.show(event.name, view.adminEvent({
-      t: c.t, event, criteria, judges, rows, error, settings,
+      t: c.t, event, criteria, judges, rows, error, settings, judgeNames,
       ballots: ballots.map((b) => ({ ...b, score: ballotScore(criteria, b.values) })),
       locked: ballots.length > 0, saved: c.saved, baseUrl: baseUrl || c.origin,
     }), error ? 400 : 200);
@@ -295,7 +297,7 @@ export function createApp({ db, passwordHash, baseUrl = '', trustProxy = false }
       const flags = ['submissions_open', 'judging_open', 'published', 'adjust'].map((k) => (c.form.get(k) === '1' ? 1 : 0));
       db.run('UPDATE events SET name = ?, description = ?, submissions_open = ?, judging_open = ?, published = ?, adjust = ?, deadline = ?, timezone = ? WHERE id = ?',
         cleanText(c.form, 'name', 'eventName', 100), cleanText(c.form, 'description', 'description', 2000, false), ...flags, ...cleanDeadline(c.form), event.id);
-    }, (c) => Object.fromEntries(c.form)), true],
+    }, (c) => ({ settings: Object.fromEntries(c.form) })), true],
     ['POST', '/admin/e/:/criteria', change((c, event) => {
       assertUnlocked(event);
       db.run('INSERT INTO criteria (event_id, name, max, weight) VALUES (?, ?, ?, ?)', event.id, cleanText(c.form, 'name', 'criterion', 100),
@@ -307,8 +309,12 @@ export function createApp({ db, passwordHash, baseUrl = '', trustProxy = false }
       db.run('DELETE FROM criteria WHERE id = ? AND event_id = ?', id, event.id);
     }), true],
     ['POST', '/admin/e/:/judges', change((c, event) => {
-      db.run('INSERT INTO judges (event_id, token, name) VALUES (?, ?, ?)', event.id, newToken(), cleanText(c.form, 'name', 'judgeName', 100));
-    }), true],
+      const names = judgeNamesFrom(c.form).split(/\r\n?|\n/).map((name) => name.trim()).filter(Boolean);
+      if (!names.length || names.some((name) => name.length > 100)) throw new InvalidField('judge_names', 'judgeName');
+      db.transaction(() => {
+        for (const name of names) db.run('INSERT INTO judges (event_id, token, name) VALUES (?, ?, ?)', event.id, newToken(), name);
+      });
+    }, (c) => ({ judgeNames: judgeNamesFrom(c.form) })), true],
     ['GET', '/admin/e/:/assign', (c, id) => {
       const event = eventById(id);
       const judges = db.all('SELECT * FROM judges WHERE event_id = ? ORDER BY id', event.id);
