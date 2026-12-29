@@ -100,6 +100,31 @@ test('closing submissions or judging is enforced by the server', async () => {
   assert.equal((await post(`/p/${p.token}`, { ...project, title: 'On time' })).status, 303);
 });
 
+test('late new submissions and edits keep typed text without saving anything', async () => {
+  const event = await makeEvent('Late drafts');
+  const existing = await submit(event, { title: 'Original saved title' });
+  db.run('UPDATE events SET deadline = ? WHERE id = ?', Date.now() - 1, event.id);
+  const typed = {
+    title: 'Unsaved title', team: 'Unsaved team', members: 'Unsaved member',
+    description: 'Unsaved <script> draft', repo_url: 'https://example.org/code', demo_url: 'https://example.org/demo',
+  };
+  for (const path of [`/e/${event.slug}/submit`, `/p/${existing.token}`]) {
+    const res = await post(path, typed);
+    assert.equal(res.status, 403);
+    const page = await res.text();
+    assert.match(page, /Submissions are closed\./);
+    assert.match(page, /name="title"[^>]*value="Unsaved title"[^>]*readonly/);
+    assert.match(page, /name="team"[^>]*value="Unsaved team"[^>]*readonly/);
+    assert.match(page, /name="members"[^>]*value="Unsaved member"[^>]*readonly/);
+    assert.match(page, /name="description"[^>]*readonly[^>]*>Unsaved &lt;script&gt; draft/);
+    assert.match(page, /name="repo_url"[^>]*value="https:\/\/example.org\/code"[^>]*readonly/);
+    assert.match(page, /name="demo_url"[^>]*value="https:\/\/example.org\/demo"[^>]*readonly/);
+    assert.match(page, /<button disabled>/);
+  }
+  assert.equal(db.get('SELECT count(*) AS n FROM projects WHERE event_id = ?', event.id).n, 1);
+  assert.equal(db.get('SELECT title FROM projects WHERE id = ?', existing.id).title, 'Original saved title');
+});
+
 test('a judge cannot score another event, and a disabled link stops working', async () => {
   const mine = await makeEvent('Mine');
   const other = await makeEvent('Other');
@@ -282,7 +307,8 @@ test('the deadline is enforced by the server on both sides', async () => {
   assert.equal(db.get('SELECT title FROM projects WHERE id = ?', p.id).title, 'On time');
   for (const path of [`/e/${event.slug}/submit`, `/p/${p.token}`]) {
     const page = await (await get(path)).text();
-    assert.match(page, /<fieldset disabled>/, path);
+    assert.match(page, /name="title"[^>]*readonly/, path);
+    assert.match(page, /<button disabled>/, path);
     assert.ok(page.includes('Submissions are closed.') && !page.includes('data-countdown'), path);
   }
   assert.ok(!(await (await get(`/e/${event.slug}`)).text()).includes(`/e/${event.slug}/submit`));
@@ -433,3 +459,4 @@ test('HTTPS behind a proxy gets secure cookies and links', async () => {
   assert.match(await res.text(), /href="https:[^"]+" data-copy/);
   assert.match((await get('/lang/fr', { headers })).headers.get('set-cookie'), /; Secure/);
 });
+

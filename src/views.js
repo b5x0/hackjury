@@ -94,6 +94,7 @@ ${submissionsOpen(event) ? html`<a class="button" href="/e/${event.slug}/submit"
 
 export const projectForm = ({ t, event, project = {}, saved, error, editing }) => {
   const open = submissionsOpen(event);
+  const readonly = open ? '' : html`readonly`;
   return html`<div class="narrow">
 <p class="muted" dir="auto">${event.name}</p>
 <h1>${editing ? t('editProject') : t('submit')}</h1>
@@ -101,14 +102,14 @@ ${notice(error, 'bad')}${saved ? notice(t('saved')) : ''}
 ${editing ? html`<p class="keep">${t('keepLink')} <button type="button" class="quiet" hidden data-copy-page data-done="${t('copied')}">${t('copy')}</button></p>` : ''}
 ${deadlineNote(t, event)}
 ${open ? '' : notice(t('submissionsClosed'), 'bad')}
-<form method="post" class="stack"><fieldset ${open ? '' : html`disabled`}>
-  ${field(t('title'), html`<input name="title" value="${project.title}" required maxlength="100" dir="auto">`)}
-  ${field(t('team'), html`<input name="team" value="${project.team}" required maxlength="100" dir="auto">`)}
-  ${field(t('members'), html`<input name="members" value="${project.members}" maxlength="300" dir="auto">`, t('optional'))}
-  ${field(t('what'), html`<textarea name="description" rows="5" required maxlength="3000" dir="auto">${project.description}</textarea>`)}
-  ${field(t('repo'), html`<input type="url" name="repo_url" value="${project.repo_url}" maxlength="500" placeholder="https://" dir="ltr">`, t('optional'))}
-  ${field(t('demo'), html`<input type="url" name="demo_url" value="${project.demo_url}" maxlength="500" placeholder="https://" dir="ltr">`, t('optional'))}
-  <button>${editing ? t('save') : t('submit')}</button>
+<form method="post" class="stack"><fieldset>
+  ${field(t('title'), html`<input name="title" value="${project.title}" required maxlength="100" dir="auto" ${readonly}>`)}
+  ${field(t('team'), html`<input name="team" value="${project.team}" required maxlength="100" dir="auto" ${readonly}>`)}
+  ${field(t('members'), html`<input name="members" value="${project.members}" maxlength="300" dir="auto" ${readonly}>`, t('optional'))}
+  ${field(t('what'), html`<textarea name="description" rows="5" required maxlength="3000" dir="auto" ${readonly}>${project.description}</textarea>`)}
+  ${field(t('repo'), html`<input type="url" name="repo_url" value="${project.repo_url}" maxlength="500" placeholder="https://" dir="ltr" ${readonly}>`, t('optional'))}
+  ${field(t('demo'), html`<input type="url" name="demo_url" value="${project.demo_url}" maxlength="500" placeholder="https://" dir="ltr" ${readonly}>`, t('optional'))}
+  <button ${open ? '' : html`disabled`}>${editing ? t('save') : t('submit')}</button>
 </fieldset></form></div>`;
 };
 
@@ -218,3 +219,4 @@ ${locked ? html`<p class="muted">${t('criteriaLocked')}</p>` : html`<form method
 <form method="post" action="${root}/delete" class="inline">${field(t('eventName'), html`<input name="confirm" required autocomplete="off" dir="auto">`)}<button class="danger">${t('deleteEvent')}</button></form></details>
 </div></div>`;
 };
+
