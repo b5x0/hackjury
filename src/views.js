@@ -175,7 +175,7 @@ export const present = ({ t, event, rows }) => shell({ lang: t.lang, title: even
   <b>${t.score(r.score)}</b></li>`)}</ol>` : html`<p class="waiting">${t('noScores')}</p>`}</div>
 </main>` });
 
-export const adminEvent = ({ t, event, criteria, judges, rows, ballots, locked, baseUrl, saved, error, settings = event }) => {
+export const adminEvent = ({ t, event, criteria, judges, rows, ballots, locked, baseUrl, saved, error, settings = event, judgeNames = '' }) => {
   const root = `/admin/e/${event.id}`;
   const toggle = (name, label, help) => html`<label class="check"><input type="checkbox" name="${name}" value="1" ${settings[name] ? html`checked` : ''}><span>${label}${help ? html`<small>${help}</small>` : ''}</span></label>`;
   // After a form error, show what was typed rather than what is stored.
@@ -199,7 +199,7 @@ ${notice(error, 'bad')}${saved ? notice(t('saved')) : ''}
   <span class="actions"><a class="button quiet" href="${baseUrl}/j/${j.token}" data-copy data-done="${t('copied')}" aria-describedby="judge-${j.id}">${t('copy')}</a>
   ${button(`${root}/judges/${j.id}/toggle`, j.disabled ? t('enable') : t('disable'), { about: `judge-${j.id}` })}
   ${button(`${root}/judges/${j.id}/delete`, t('remove'), { confirm: t('removeJudge'), kind: 'danger', about: `judge-${j.id}` })}</span></li>`)}</ul>
-<form method="post" action="${root}/judges" class="inline">${field(t('judgeName'), html`<input name="name" required maxlength="100" dir="auto">`)}<button>${t('add')}</button></form>
+<form method="post" action="${root}/judges" class="stack">${field(t('judgeName'), html`<textarea name="judge_names" required rows="3" dir="auto">${judgeNames}</textarea>`, t('oneJudgePerLine'))}<button>${t('add')}</button></form>
 </section></div><div>
 <section class="panel"><h2>${t('settings')}</h2>
 <form method="post" action="${root}/settings" class="stack">
