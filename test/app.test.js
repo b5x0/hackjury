@@ -135,6 +135,37 @@ test('a judge cannot score another event, and a disabled link stops working', as
   assert.equal((await get(`/j/${judge.token}`)).status, 404);
 });
 
+test('one or 30 judges can be added with one form', async () => {
+  const event = await makeEvent('Bulk judging');
+  const path = `/admin/e/${event.id}/judges`;
+  const page = await (await get(`/admin/e/${event.id}`, { admin: true })).text();
+  assert.match(page, /<textarea name="judge_names"[^>]*><\/textarea>/);
+  assert.equal((await post(path, { judge_names: 'Solo' }, { admin: true })).status, 303);
+  const names = Array.from({ length: 30 }, (_, i) => `Judge ${i + 1}`);
+  const res = await post(path, { judge_names: names.map((name) => `  ${name}  `).join('\r\n\r\n') }, { admin: true });
+  assert.equal(res.status, 303);
+  const judges = db.all('SELECT name, token FROM judges WHERE event_id = ? ORDER BY id', event.id);
+  assert.deepEqual(judges.map((judge) => judge.name), ['Solo', ...names]);
+  assert.equal(new Set(judges.map((judge) => judge.token)).size, 31);
+});
+
+test('invalid bulk judge names add nothing and preserve the typed text', async () => {
+  const event = await makeEvent('Judge form errors');
+  const path = `/admin/e/${event.id}/judges`;
+  await addJudge(event, 'Existing');
+  const tooLong = 'x'.repeat(101);
+  const typed = `Valid judge\n${tooLong}\n<Another judge>`;
+  const res = await post(path, { judge_names: typed }, { admin: true });
+  assert.equal(res.status, 400);
+  const page = await res.text();
+  assert.match(page, /<textarea name="judge_names" aria-invalid="true"[^>]*>/);
+  assert.ok(page.includes(`Valid judge\n${tooLong}\n&lt;Another judge&gt;</textarea>`));
+  assert.match(page, /name="name" value="Judge form errors"/, 'other settings stay intact');
+  assert.deepEqual(db.all('SELECT name FROM judges WHERE event_id = ?', event.id).map((j) => j.name), ['Existing']);
+  assert.equal((await post(path, { judge_names: ' \r\n ' }, { admin: true })).status, 400);
+  assert.equal(db.get('SELECT count(*) AS n FROM judges WHERE event_id = ?', event.id).n, 1);
+});
+
 test('assigned judges see and score only their projects', async () => {
   const event = await makeEvent('Assigned');
   const other = await makeEvent('Elsewhere');

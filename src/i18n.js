@@ -43,6 +43,7 @@ const TEXT = {
   judgeCount: ['Judges:', 'Jurés\u00a0:', 'الحكّام:'],
   assignedJudges: ['Assigned judges', 'Jurés affectés', 'الحكّام المعيّنون'],
   projectCount: ['Projects:', 'Projets\u00a0:', 'المشاريع:'],
+  oneJudgePerLine: ['One name per line, up to 100 characters each', 'Un nom par ligne, 100 caractères maximum chacun', 'اسم واحد في كل سطر، بحد أقصى 100 حرف لكل اسم'],
   judgeName: ['Judge name', 'Nom du juré', 'اسم الحَكَم'],
   judgeHelp: ['Send each judge their own link. No account needed. Anyone with the link can score as that judge.', "Envoyez à chaque juré son propre lien. Aucun compte requis. Toute personne ayant le lien peut noter à sa place.", 'أرسل لكل حكم رابطه الخاص. لا حاجة إلى حساب. من يملك الرابط يستطيع التقييم باسمه.'],
   qrCodes: ['QR codes', 'Codes QR', 'رموز QR'],
